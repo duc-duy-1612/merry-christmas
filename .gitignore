@@ -1,0 +1,12 @@
+node_modules
+dist
+.DS_Store
+*.log
+.env
+.env.*
+repomix-output.*
+
+# Keep local reference videos & local agent tooling out of GitHub repo
+*.mp4
+clip idea/
+.agents/
