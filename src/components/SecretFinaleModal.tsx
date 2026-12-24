@@ -91,7 +91,7 @@ export function SecretFinaleModal({
 
         <div className="letter-signoff letter-signoff--slow">
           <p className="letter-closing">{formatLetterText(secretFinale.closing, recipient)}</p>
-          <p className="letter-signature">{sender}</p>
+          {sender && <p className="letter-signature">{sender}</p>}
         </div>
 
         {accepted && (
@@ -113,7 +113,7 @@ export function SecretFinaleModal({
                 </span>
               ))}
             </div>
-            <span>Chúc {recipient} một Giáng sinh thật an lành và thật nhiều niềm vui ✦</span>
+            <span>Chúc {recipient} một đêm Noel thật êm và thật nhiều niềm vui ✦</span>
           </div>
         )}
 

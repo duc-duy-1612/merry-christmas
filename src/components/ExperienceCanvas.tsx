@@ -216,6 +216,8 @@ export function ExperienceCanvas({
     renderer.setPixelRatio(dpr);
     renderer.setSize(width, height, false);
     renderer.setClearColor(0x000000, 0);
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.12;
     const canvas = renderer.domElement;
     canvas.className = 'experience-canvas experience-canvas--interactive';
     canvas.setAttribute('aria-hidden', 'true');
@@ -225,14 +227,14 @@ export function ExperienceCanvas({
     const camera = new THREE.PerspectiveCamera(44, width / Math.max(1, height), 0.2, 120);
 
     // === CINEMATIC LIGHTING RIG FOR SOLID 3D MESH CORES (Santa, Christmas Tree, Gift Boxes) ===
-    const hemiLight = new THREE.HemisphereLight(0x9ecaff, 0x261633, 0.95);
+    const hemiLight = new THREE.HemisphereLight(0xa8d0ff, 0x2a1838, 1.05);
     threeScene.add(hemiLight);
 
-    const keyLight = new THREE.DirectionalLight(0xfff0d4, 2.35);
+    const keyLight = new THREE.DirectionalLight(0xffefd2, 2.45);
     keyLight.position.set(6.5, 9.5, 9.5);
     threeScene.add(keyLight);
 
-    const rimLight = new THREE.DirectionalLight(0x7cc4ff, 1.45);
+    const rimLight = new THREE.DirectionalLight(0x88ccff, 1.75);
     rimLight.position.set(-7.5, 5.5, -6.5);
     threeScene.add(rimLight);
 
@@ -708,7 +710,10 @@ export function ExperienceCanvas({
         const shiftX = (-3.6 + (3.8 - -3.6) * flyU) * mScale;
         const shiftY =
           Math.sin(globalElapsed * 5.6 * mScale) * 0.16 * mScale - swoop * swoop * 1.65 * mScale;
+        const pitch =
+          Math.cos(globalElapsed * 5.6 * mScale) * 0.032 * mScale - swoop * 0.22 * mScale;
         solidSkySanta.group.position.set(shiftX, shiftY, 0);
+        solidSkySanta.setPitch(pitch);
         solidSkySanta.setOpacity(skySantaSmooth);
         solidSkySanta.updateMotion(globalElapsed, reducedMotionRef.current);
       }

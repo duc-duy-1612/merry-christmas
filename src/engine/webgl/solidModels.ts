@@ -10,9 +10,13 @@ export interface SolidModelHandle {
   dispose: () => void;
 }
 
-export interface SolidSantaHandle extends SolidModelHandle {
-  /** Subtle living gallop/wave animation for reindeer legs & Santa's waving arm */
+export interface SolidAnimatedHandle extends SolidModelHandle {
   updateMotion: (time: number, reducedMotion: boolean) => void;
+}
+
+export interface SolidSantaHandle extends SolidAnimatedHandle {
+  /** Smooth flight pitch banking around the sleigh center (synced with stardust trail) */
+  setPitch: (angle: number) => void;
 }
 
 export interface SolidTreeHandle extends SolidModelHandle {
@@ -118,171 +122,372 @@ function createCurveTube(
   return new THREE.Mesh(geo, material);
 }
 
-/** Build a sculpted 3D leaping reindeer matching `addSculptedReindeer` coordinates exactly! */
+/**
+ * Helper: build a seamless organic lofted 3D body along a spine of elliptical cross-sections.
+ * Eliminates toy-like sphere seams so reindeer torsos and necks read like smooth sculpted statues!
+ */
+function createLoftedBody(
+  sections: readonly { x: number; y: number; rx: number; ry: number; rz: number }[],
+  radialSegments = 22
+): THREE.BufferGeometry {
+  const rings = sections.length;
+  const positions: number[] = [];
+  const indices: number[] = [];
+
+  for (let i = 0; i < rings; i++) {
+    const s = sections[i]!;
+    for (let j = 0; j <= radialSegments; j++) {
+      const a = (j / radialSegments) * TAU;
+      const cy = Math.cos(a);
+      const sz = Math.sin(a);
+      positions.push(s.x, s.y + cy * s.ry, sz * s.rz);
+    }
+  }
+
+  const stride = radialSegments + 1;
+  for (let i = 0; i < rings - 1; i++) {
+    for (let j = 0; j < radialSegments; j++) {
+      const a = i * stride + j;
+      const b = a + 1;
+      const c = a + stride;
+      const d = c + 1;
+      indices.push(a, c, b, b, c, d);
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/**
+ * Build an adorable, friendly Pixar-style 3D leaping reindeer (inspired by warm animated film aesthetics):
+ * - Seamless lofted chestnut torso + plump cream belly & fluffy winter chest mane
+ * - Expressive friendly Pixar head with soft cream muzzle blaze, big glossy dark eyes with bright catchlights,
+ *   leaf-shaped ears with cream inner hollows, and warm rounded curving antlers
+ * - Festive crimson leather harness studded with gold beads + gleaming golden jingle bell at the chest
+ * - Dynamic tucked leaping forelegs & kicking hind legs galloping smoothly out-of-phase!
+ */
 function buildSolidReindeer(
   isLeader: boolean,
-  coatMat: THREE.MeshPhysicalMaterial,
+  coatMat: THREE.MeshStandardMaterial,
+  darkCoatMat: THREE.MeshStandardMaterial,
   bellyMat: THREE.MeshStandardMaterial,
   darkMat: THREE.MeshStandardMaterial,
+  eyeWhiteMat: THREE.MeshStandardMaterial,
   antlerMat: THREE.MeshStandardMaterial,
-  harnessMat: THREE.MeshPhysicalMaterial,
+  harnessMat: THREE.MeshStandardMaterial,
   goldMat: THREE.MeshStandardMaterial,
   rudolphNoseMat: THREE.MeshStandardMaterial
-): { group: THREE.Group; legsGroup: THREE.Group } {
+): {
+  group: THREE.Group;
+  frontLegs: THREE.Group;
+  backLegs: THREE.Group;
+  headPivot: THREE.Group;
+} {
   const g = new THREE.Group();
 
-  // 1. Sleek muscular torso (chest + barrel + hindquarters)
-  const chest = new THREE.Mesh(new THREE.SphereGeometry(0.29, 18, 14), coatMat);
-  chest.position.set(0.32, 0.42, 0);
-  chest.scale.set(1.22, 0.94, 0.84);
-  g.add(chest);
+  // 1. Seamless sculpted friendly deer torso (plump chest, supple waist, rounded haunches)
+  const torsoGeo = createLoftedBody(
+    [
+      { x: -0.74, y: 0.4, rx: 0, ry: 0.01, rz: 0.01 },
+      { x: -0.66, y: 0.41, rx: 0, ry: 0.17, rz: 0.15 },
+      { x: -0.48, y: 0.4, rx: 0, ry: 0.25, rz: 0.22 },
+      { x: -0.2, y: 0.37, rx: 0, ry: 0.22, rz: 0.2 },
+      { x: 0.1, y: 0.4, rx: 0, ry: 0.26, rz: 0.22 },
+      { x: 0.38, y: 0.45, rx: 0, ry: 0.29, rz: 0.24 }, // warm broad chest
+      { x: 0.57, y: 0.5, rx: 0, ry: 0.18, rz: 0.16 },
+      { x: 0.65, y: 0.54, rx: 0, ry: 0.02, rz: 0.02 },
+    ],
+    24
+  );
+  g.add(new THREE.Mesh(torsoGeo, coatMat));
 
-  const barrel = new THREE.Mesh(new THREE.SphereGeometry(0.26, 18, 14), coatMat);
-  barrel.position.set(-0.02, 0.37, 0);
-  barrel.scale.set(1.65, 0.94, 0.86);
-  g.add(barrel);
+  // Soft warm cream belly & cute fluffy tail tuft
+  const underbellyGeo = createLoftedBody(
+    [
+      { x: -0.5, y: 0.24, rx: 0, ry: 0.01, rz: 0.01 },
+      { x: -0.2, y: 0.21, rx: 0, ry: 0.08, rz: 0.15 },
+      { x: 0.15, y: 0.23, rx: 0, ry: 0.1, rz: 0.17 },
+      { x: 0.43, y: 0.29, rx: 0, ry: 0.11, rz: 0.15 },
+      { x: 0.56, y: 0.39, rx: 0, ry: 0.01, rz: 0.01 },
+    ],
+    16
+  );
+  g.add(new THREE.Mesh(underbellyGeo, bellyMat));
 
-  const belly = new THREE.Mesh(new THREE.SphereGeometry(0.22, 14, 12), bellyMat);
-  belly.position.set(0.05, 0.24, 0);
-  belly.scale.set(1.5, 0.56, 0.72);
-  g.add(belly);
+  // Cute perked fluffy tail (cream puff underside + chestnut top)
+  const tailBase = new THREE.Mesh(new THREE.SphereGeometry(0.085, 12, 10), bellyMat);
+  tailBase.position.set(-0.74, 0.5, 0);
+  tailBase.scale.set(1.35, 0.9, 0.78);
+  tailBase.rotation.z = 0.55;
+  g.add(tailBase);
+  const tailTip = new THREE.Mesh(new THREE.SphereGeometry(0.055, 10, 8), coatMat);
+  tailTip.position.set(-0.72, 0.54, 0);
+  tailTip.scale.set(1.2, 0.6, 0.7);
+  tailTip.rotation.z = 0.55;
+  g.add(tailTip);
 
-  const rump = new THREE.Mesh(new THREE.SphereGeometry(0.26, 16, 14), coatMat);
-  rump.position.set(-0.46, 0.37, 0);
-  rump.scale.set(1.18, 0.96, 0.86);
-  g.add(rump);
+  // 2. Proud arched neck + plush cream chest/neck mane ruff
+  g.add(
+    createCurveTube(
+      [
+        { x: 0.34, y: 0.48, z: 0 },
+        { x: 0.52, y: 0.7, z: 0 },
+        { x: 0.67, y: 0.96, z: 0 },
+      ],
+      0.135,
+      coatMat,
+      14,
+      14
+    )
+  );
+  // Warm cream front neck stripe & fluffy chest ruff
+  g.add(
+    createCurveTube(
+      [
+        { x: 0.46, y: 0.44, z: 0 },
+        { x: 0.58, y: 0.66, z: 0 },
+        { x: 0.68, y: 0.86, z: 0 },
+      ],
+      0.095,
+      bellyMat,
+      12,
+      12
+    )
+  );
+  const chestRuff = new THREE.Mesh(new THREE.SphereGeometry(0.145, 14, 12), bellyMat);
+  chestRuff.position.set(0.54, 0.53, 0);
+  chestRuff.scale.set(0.95, 1.15, 1.05);
+  g.add(chestRuff);
 
-  // Cute lifted snowy-white tail
-  g.add(createLimbMesh({ x: -0.71, y: 0.44, z: 0 }, { x: -0.9, y: 0.6, z: 0 }, 0.065, 0.028, bellyMat, 8));
+  // 3. Expressive Pixar-Style Friendly Head & Rounded Antlers inside headPivot
+  const headPivot = new THREE.Group();
+  headPivot.position.set(0.67, 0.97, 0);
+  g.add(headPivot);
 
-  // 2. Proud arched neck + cream chest ruff
-  g.add(createLimbMesh({ x: 0.42, y: 0.46, z: 0 }, { x: 0.72, y: 0.93, z: 0 }, 0.165, 0.115, coatMat, 12));
-  const ruff = new THREE.Mesh(new THREE.SphereGeometry(0.145, 14, 12), bellyMat);
-  ruff.position.set(0.56, 0.62, 0);
-  ruff.scale.set(0.9, 1.35, 0.85);
-  g.add(ruff);
+  // Friendly rounded Pixar cranium + plump cheeks
+  const skull = new THREE.Mesh(new THREE.SphereGeometry(0.175, 18, 16), coatMat);
+  skull.position.set(0.05, 0.07, 0);
+  skull.scale.set(1.14, 0.96, 0.94);
+  headPivot.add(skull);
 
-  // 3. Sculpted deer head, tapered snout, dark glossy eyes & ears
-  const cranium = new THREE.Mesh(new THREE.SphereGeometry(0.155, 16, 14), coatMat);
-  cranium.position.set(0.76, 1.0, 0);
-  cranium.scale.set(1.12, 0.92, 0.88);
-  g.add(cranium);
+  // Warm smooth upper snout
+  headPivot.add(createLimbMesh({ x: 0.1, y: 0.06, z: 0 }, { x: 0.38, y: 0.0, z: 0 }, 0.115, 0.068, coatMat, 14));
 
-  g.add(createLimbMesh({ x: 0.82, y: 1.0, z: 0 }, { x: 1.07, y: 0.94, z: 0 }, 0.11, 0.064, coatMat, 12));
+  // Signature Pixar soft cream lower muzzle, cheerful smiling cheek blaze & chin!
+  const muzzleCream = new THREE.Mesh(new THREE.SphereGeometry(0.115, 16, 14), bellyMat);
+  muzzleCream.position.set(0.24, -0.025, 0);
+  muzzleCream.scale.set(1.45, 0.72, 0.96);
+  headPivot.add(muzzleCream);
 
-  // Glossy dark eyes
+  // Subtle cute happy smile shadow curve under muzzle
   for (const side of [-1, 1]) {
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.026, 10, 8), darkMat);
-    eye.position.set(0.84, 1.04, side * 0.115);
-    g.add(eye);
-
-    // Alert swept ears
-    g.add(
-      createLimbMesh(
-        { x: 0.68, y: 1.09, z: side * 0.08 },
-        { x: 0.54, y: 1.24, z: side * 0.17 },
-        0.044,
-        0.015,
-        coatMat,
-        8
+    headPivot.add(
+      createCurveTube(
+        [
+          { x: 0.21, y: -0.045, z: side * 0.088 },
+          { x: 0.28, y: -0.055, z: side * 0.076 },
+          { x: 0.35, y: -0.038, z: side * 0.048 },
+        ],
+        0.007,
+        darkCoatMat,
+        8,
+        6
       )
     );
   }
 
-  // Rudolph blazing ruby-red nose or dark glossy deer nose
+  // Big glossy Pixar eyes with pure-white catchlights + friendly arched eyebrows + expressive leaf ears!
+  for (const side of [-1, 1]) {
+    // Soft warm eye sclera rim
+    const eyeWhite = new THREE.Mesh(new THREE.SphereGeometry(0.046, 12, 10), eyeWhiteMat);
+    eyeWhite.position.set(0.15, 0.1, side * 0.118);
+    eyeWhite.scale.set(0.95, 1.08, 0.65);
+    headPivot.add(eyeWhite);
+
+    // Big adorable glossy dark iris/pupil
+    const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.036, 12, 10), darkMat);
+    pupil.position.set(0.168, 0.1, side * 0.132);
+    pupil.scale.set(0.92, 1.08, 0.65);
+    headPivot.add(pupil);
+
+    // Tiny bright white specular catchlight dot (instantly gives warm Pixar life!)
+    const catchlight = new THREE.Mesh(new THREE.SphereGeometry(0.013, 8, 8), eyeWhiteMat);
+    catchlight.position.set(0.184, 0.116, side * 0.148);
+    headPivot.add(catchlight);
+
+    // Cute soft expressive arched brow
+    const brow = new THREE.Mesh(new THREE.SphereGeometry(0.026, 8, 8), bellyMat);
+    brow.position.set(0.15, 0.155, side * 0.11);
+    brow.scale.set(1.5, 0.45, 0.6);
+    brow.rotation.z = -0.2;
+    headPivot.add(brow);
+
+    // Large friendly leaf-shaped deer ear (chestnut outer + warm cream inner hollow!)
+    const earGroup = new THREE.Group();
+    earGroup.position.set(-0.07, 0.18, side * 0.125);
+    earGroup.rotation.set(side * 0.52, side * 0.18, 0.78);
+    const outerEar = new THREE.Mesh(new THREE.SphereGeometry(0.068, 12, 10), coatMat);
+    outerEar.scale.set(0.75, 1.85, 0.45);
+    earGroup.add(outerEar);
+    const innerEar = new THREE.Mesh(new THREE.SphereGeometry(0.046, 10, 8), bellyMat);
+    innerEar.position.set(0.016, 0.005, 0);
+    innerEar.scale.set(0.55, 1.48, 0.35);
+    earGroup.add(innerEar);
+    headPivot.add(earGroup);
+  }
+
+  // Cute plump glossy nose (warm ruby-coral glow for Rudolph leader, dark velvet for rear deer)
   const nose = new THREE.Mesh(
-    new THREE.SphereGeometry(isLeader ? 0.072 : 0.042, 14, 12),
+    new THREE.SphereGeometry(isLeader ? 0.068 : 0.052, 14, 12),
     isLeader ? rudolphNoseMat : darkMat
   );
-  nose.position.set(1.1, 0.94, 0);
-  g.add(nose);
+  nose.position.set(0.41, 0.008, 0);
+  nose.scale.set(1.08, 0.9, 1.05);
+  headPivot.add(nose);
 
-  // 4. Sculpted branching 3D golden-ivory antlers
+  // Stylized warm-tan curving Pixar antlers with friendly rounded tips!
+  for (const side of [-1, 1]) {
+    const mainTips: Vec3[] = [
+      { x: -0.02, y: 0.18, z: side * 0.055 },
+      { x: -0.1, y: 0.42, z: side * 0.17 },
+      { x: -0.22, y: 0.65, z: side * 0.27 },
+      { x: -0.13, y: 0.79, z: side * 0.3 },
+    ];
+    headPivot.add(createCurveTube(mainTips, 0.021, antlerMat, 18, 8));
+    const mainCap = new THREE.Mesh(new THREE.SphereGeometry(0.021, 8, 8), antlerMat);
+    mainCap.position.set(-0.13, 0.79, side * 0.3);
+    headPivot.add(mainCap);
+
+    // Forward brow tine + rounded cap
+    headPivot.add(
+      createCurveTube(
+        [
+          { x: -0.05, y: 0.3, z: side * 0.11 },
+          { x: 0.07, y: 0.38, z: side * 0.15 },
+          { x: 0.17, y: 0.5, z: side * 0.17 },
+        ],
+        0.016,
+        antlerMat,
+        10,
+        7
+      )
+    );
+    const browCap = new THREE.Mesh(new THREE.SphereGeometry(0.016, 8, 8), antlerMat);
+    browCap.position.set(0.17, 0.5, side * 0.17);
+    headPivot.add(browCap);
+
+    // Mid & crown tines with rounded caps
+    headPivot.add(
+      createLimbMesh({ x: -0.14, y: 0.49, z: side * 0.2 }, { x: 0.03, y: 0.68, z: side * 0.24 }, 0.017, 0.012, antlerMat, 7)
+    );
+    const midCap = new THREE.Mesh(new THREE.SphereGeometry(0.013, 8, 8), antlerMat);
+    midCap.position.set(0.03, 0.68, side * 0.24);
+    headPivot.add(midCap);
+
+    headPivot.add(
+      createLimbMesh({ x: -0.2, y: 0.61, z: side * 0.25 }, { x: -0.29, y: 0.74, z: side * 0.29 }, 0.015, 0.011, antlerMat, 7)
+    );
+    const rearCap = new THREE.Mesh(new THREE.SphereGeometry(0.012, 8, 8), antlerMat);
+    rearCap.position.set(-0.29, 0.74, side * 0.29);
+    headPivot.add(rearCap);
+  }
+
+  // 4. Festive Crimson Leather Harness studded with Gold Beads + Big Gleaming Golden Chest Jingle Bell!
+  const collar = new THREE.Mesh(new THREE.TorusGeometry(0.185, 0.032, 10, 24), harnessMat);
+  collar.position.set(0.49, 0.62, 0);
+  collar.rotation.set(0, Math.PI * 0.5, 0.62);
+  g.add(collar);
+
+  const saddleStrap = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.024, 8, 24), harnessMat);
+  saddleStrap.position.set(0.06, 0.4, 0);
+  saddleStrap.rotation.y = Math.PI * 0.5;
+  saddleStrap.scale.set(0.95, 1.12, 1);
+  g.add(saddleStrap);
+
+  // Side crimson trace straps connecting collar to saddle
   for (const side of [-1, 1]) {
     g.add(
       createCurveTube(
         [
-          { x: 0.72, y: 1.11, z: side * 0.05 },
-          { x: 0.62, y: 1.35, z: side * 0.17 },
-          { x: 0.45, y: 1.59, z: side * 0.25 },
+          { x: 0.44, y: 0.52, z: side * 0.21 },
+          { x: 0.14, y: 0.44, z: side * 0.23 },
+          { x: -0.28, y: 0.42, z: side * 0.22 },
         ],
-        0.022,
-        antlerMat,
-        14,
-        7
-      )
-    );
-    // Forward brow tine
-    g.add(
-      createLimbMesh(
-        { x: 0.66, y: 1.24, z: side * 0.12 },
-        { x: 0.85, y: 1.4, z: side * 0.18 },
         0.018,
-        0.009,
-        antlerMat,
+        harnessMat,
+        14,
         6
       )
     );
-    // Upper crown tines
-    g.add(
-      createLimbMesh(
-        { x: 0.56, y: 1.42, z: side * 0.2 },
-        { x: 0.72, y: 1.62, z: side * 0.24 },
-        0.016,
-        0.008,
-        antlerMat,
-        6
-      )
-    );
-    g.add(
-      createLimbMesh(
-        { x: 0.48, y: 1.54, z: side * 0.23 },
-        { x: 0.56, y: 1.72, z: side * 0.28 },
-        0.014,
-        0.007,
-        antlerMat,
-        6
-      )
-    );
+    // Golden decorative stud beads along the harness strap!
+    for (let s = 0; s < 4; s++) {
+      const stud = new THREE.Mesh(new THREE.SphereGeometry(0.024, 10, 8), goldMat);
+      stud.position.set(0.36 - s * 0.18, 0.48 - s * 0.015, side * 0.235);
+      g.add(stud);
+    }
   }
 
-  // 5. Festive red velvet harness collar + shiny golden jingle bells
-  const collar = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.032, 10, 22), harnessMat);
-  collar.position.set(0.51, 0.64, 0);
-  collar.rotation.set(0, Math.PI * 0.5, 0.45);
-  g.add(collar);
+  // Large gleaming golden jingle bell hanging prominently at the chest!
+  const chestBell = new THREE.Group();
+  chestBell.position.set(0.61, 0.52, 0);
+  const bellDome = new THREE.Mesh(new THREE.SphereGeometry(0.068, 14, 12), goldMat);
+  bellDome.scale.set(1.0, 1.12, 1.0);
+  chestBell.add(bellDome);
+  const bellRim = new THREE.Mesh(new THREE.TorusGeometry(0.062, 0.014, 8, 16), goldMat);
+  bellRim.position.y = -0.042;
+  bellRim.rotation.x = Math.PI * 0.5;
+  chestBell.add(bellRim);
+  g.add(chestBell);
 
-  for (let bIdx = 0; bIdx < 5; bIdx++) {
-    const ba = (bIdx / 5) * TAU;
-    const bell = new THREE.Mesh(new THREE.SphereGeometry(0.032, 10, 8), goldMat);
-    bell.position.set(0.54 + Math.cos(ba) * 0.04, 0.64 + Math.sin(ba) * 0.16, Math.cos(ba) * 0.16);
-    g.add(bell);
+  // 5. Joyful Pixar Leaping Legs (Tucked/bent bounding forelegs + extended kicking hind legs!)
+  const frontLegs = new THREE.Group();
+  frontLegs.position.set(0.34, 0.34, 0);
+  g.add(frontLegs);
+
+  for (const [idx, side] of ([-1, 1] as const).entries()) {
+    const z = side * 0.135;
+    const lead = idx === 0 ? 0.1 : -0.04;
+    // Playful bent bounding knee (upper leg forward-down -> tucked shin & cute dark hoof!)
+    const knee: Vec3 = { x: 0.27 + lead, y: -0.18, z };
+    const ankle: Vec3 = { x: 0.16 + lead, y: -0.46, z };
+    frontLegs.add(createLimbMesh({ x: 0, y: 0, z }, knee, 0.078, 0.044, coatMat, 10));
+    frontLegs.add(createLimbMesh(knee, ankle, 0.04, 0.028, darkCoatMat, 8));
+    const hoof = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.038, 0.056, 10), darkMat);
+    hoof.position.set(ankle.x - 0.02, ankle.y - 0.03, z);
+    hoof.rotation.z = -0.35;
+    frontLegs.add(hoof);
   }
 
-  // 6. Four jointed leaping legs + dark hooves (inside legsGroup for gentle gallop motion!)
-  const legsGroup = new THREE.Group();
-  const legSpecs = [
-    { hip: { x: 0.34, y: 0.3, z: -0.13 }, knee: { x: 0.66, y: 0.06, z: -0.14 }, hoof: { x: 0.94, y: -0.26, z: -0.14 } },
-    { hip: { x: 0.3, y: 0.28, z: 0.13 }, knee: { x: 0.56, y: -0.02, z: 0.14 }, hoof: { x: 0.84, y: -0.34, z: 0.14 } },
-    { hip: { x: -0.44, y: 0.28, z: -0.14 }, knee: { x: -0.76, y: 0.01, z: -0.15 }, hoof: { x: -1.04, y: -0.32, z: -0.15 } },
-    { hip: { x: -0.48, y: 0.26, z: 0.14 }, knee: { x: -0.69, y: -0.04, z: 0.15 }, hoof: { x: -0.94, y: -0.36, z: 0.15 } },
-  ];
-  for (const leg of legSpecs) {
-    legsGroup.add(createLimbMesh(leg.hip, leg.knee, 0.068, 0.046, coatMat, 8));
-    legsGroup.add(createLimbMesh(leg.knee, leg.hoof, 0.045, 0.03, coatMat, 8));
-    const hoof = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.042, 0.055, 8), darkMat);
-    hoof.position.set(leg.hoof.x, leg.hoof.y - 0.02, leg.hoof.z);
-    legsGroup.add(hoof);
-  }
-  g.add(legsGroup);
+  const backLegs = new THREE.Group();
+  backLegs.position.set(-0.44, 0.34, 0);
+  g.add(backLegs);
 
-  return { group: g, legsGroup };
+  for (const [idx, side] of ([-1, 1] as const).entries()) {
+    const z = side * 0.145;
+    const trail = idx === 0 ? -0.09 : 0.05;
+    const hock: Vec3 = { x: -0.26 + trail, y: -0.24, z };
+    const ankle: Vec3 = { x: -0.52 + trail, y: -0.5, z };
+    backLegs.add(createLimbMesh({ x: 0, y: 0, z }, hock, 0.088, 0.046, coatMat, 10));
+    backLegs.add(createLimbMesh(hock, ankle, 0.042, 0.028, darkCoatMat, 8));
+    const hoof = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.038, 0.056, 10), darkMat);
+    hoof.position.set(ankle.x - 0.02, ankle.y - 0.03, z);
+    hoof.rotation.z = -0.58;
+    backLegs.add(hoof);
+  }
+
+  return { group: g, frontLegs, backLegs, headPivot };
 }
 
 /**
- * SOLID 3D LIT MESH CORE FOR SANTA CLAUS + BAROQUE SLEIGH + 2 LEAPING REINDEER
- * Positioned at the exact same coordinates as `addSculptedSantaSleigh` & `addSculptedReindeer`
- * so the luminous outer micro-particles dust its surface like the crystal rose in `roses-for-you`!
+ * FRIENDLY PIXAR-STYLE 3D SANTA CLAUS + GLOWING BAROQUE SLEIGH + 2 CUTE LEAPING REINDEER
+ * Inspired by warm animated Christmas film aesthetics & tuned to our midnight-indigo starry sky:
+ * - Royal crimson sleigh with glowing fairy bulbs along its golden scroll rails, twin pine wreaths & warm brass lantern
+ * - Stacked colorful gift boxes (echoing our 4 hero gifts!) in the back of the sleigh
+ * - Warm jolly Pixar Santa with rosy cheeks, sparkling eyes, curled handlebar mustache, plush cloud beard & crimson reins
  */
 export function createSolidSantaSquad(
   sleighOrigin: Vec3,
@@ -295,297 +500,569 @@ export function createSolidSantaSquad(
   squad.scale.setScalar(sScale * 0.96);
   root.add(squad);
 
-  // Shared rich PBR materials
-  const crimsonVelvet = new THREE.MeshPhysicalMaterial({
-    color: 0xd81b34,
-    emissive: 0x3b040d,
-    emissiveIntensity: 0.55,
-    roughness: 0.38,
-    metalness: 0.14,
-    clearcoat: 0.45,
-    clearcoatRoughness: 0.28,
+  // Warm animated-film PBR material palette tailored for our midnight-navy starlit night
+  const sleighLacquer = new THREE.MeshPhysicalMaterial({
+    color: 0x9e1222,
+    emissive: 0x2a0308,
+    emissiveIntensity: 0.42,
+    roughness: 0.3,
+    metalness: 0.16,
+    clearcoat: 0.58,
+    clearcoatRoughness: 0.22,
   });
-  const santaSuitMat = new THREE.MeshPhysicalMaterial({
-    color: 0xe62038,
-    emissive: 0x42050f,
+  const santaVelvetMat = new THREE.MeshStandardMaterial({
+    color: 0xc21a2d,
+    emissive: 0x34050c,
+    emissiveIntensity: 0.44,
+    roughness: 0.86,
+    metalness: 0.02,
+  });
+  const antiqueGoldMat = new THREE.MeshStandardMaterial({
+    color: 0xf4c45c,
+    emissive: 0x613e08,
     emissiveIntensity: 0.48,
-    roughness: 0.48,
-    metalness: 0.06,
-    clearcoat: 0.2,
-  });
-  const goldTrimMat = new THREE.MeshStandardMaterial({
-    color: 0xffcf64,
-    emissive: 0x6b470c,
-    emissiveIntensity: 0.45,
     roughness: 0.24,
-    metalness: 0.82,
+    metalness: 0.88,
+  });
+  const fairyBulbMat = new THREE.MeshStandardMaterial({
+    color: 0xfff5d6,
+    emissive: 0xffce54,
+    emissiveIntensity: 2.6,
+    roughness: 0.15,
+    metalness: 0.0,
   });
   const furWhiteMat = new THREE.MeshStandardMaterial({
-    color: 0xfaf7ff,
-    emissive: 0x3b3848,
-    emissiveIntensity: 0.35,
-    roughness: 0.72,
-    metalness: 0.02,
+    color: 0xf7f5fb,
+    emissive: 0x2e2b3c,
+    emissiveIntensity: 0.32,
+    roughness: 0.94,
+    metalness: 0.0,
   });
   const skinMat = new THREE.MeshStandardMaterial({
-    color: 0xffd0b5,
-    emissive: 0x381d14,
-    emissiveIntensity: 0.25,
-    roughness: 0.58,
-    metalness: 0.02,
+    color: 0xf9c8ac,
+    emissive: 0x38190e,
+    emissiveIntensity: 0.26,
+    roughness: 0.72,
+    metalness: 0.0,
+  });
+  const rosyCheekMat = new THREE.MeshStandardMaterial({
+    color: 0xf48b84,
+    emissive: 0x481414,
+    emissiveIntensity: 0.35,
+    roughness: 0.78,
+    metalness: 0.0,
+  });
+  const eyeWhiteMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    emissive: 0xdce6ff,
+    emissiveIntensity: 0.65,
+    roughness: 0.2,
+    metalness: 0.0,
   });
   const darkLeatherMat = new THREE.MeshStandardMaterial({
-    color: 0x222530,
-    roughness: 0.42,
-    metalness: 0.25,
+    color: 0x1b1c24,
+    roughness: 0.48,
+    metalness: 0.18,
   });
-  const sackBurgundyMat = new THREE.MeshStandardMaterial({
-    color: 0x7c1d30,
-    emissive: 0x26060d,
-    emissiveIntensity: 0.4,
-    roughness: 0.68,
-    metalness: 0.08,
+  const wreathPineMat = new THREE.MeshStandardMaterial({
+    color: 0x166b38,
+    emissive: 0x052412,
+    emissiveIntensity: 0.45,
+    roughness: 0.82,
+    metalness: 0.02,
   });
-  const deerCoatMat = new THREE.MeshPhysicalMaterial({
-    color: 0xb9773f,
-    emissive: 0x2d1706,
-    emissiveIntensity: 0.42,
-    roughness: 0.52,
-    metalness: 0.08,
-    clearcoat: 0.18,
+  const deerCoatMat = new THREE.MeshStandardMaterial({
+    color: 0x965a30,
+    emissive: 0x281306,
+    emissiveIntensity: 0.38,
+    roughness: 0.84,
+    metalness: 0.03,
+  });
+  const deerDarkCoatMat = new THREE.MeshStandardMaterial({
+    color: 0x643a1d,
+    emissive: 0x1a0c04,
+    emissiveIntensity: 0.3,
+    roughness: 0.86,
+    metalness: 0.03,
   });
   const deerBellyMat = new THREE.MeshStandardMaterial({
-    color: 0xf4dfbe,
-    emissive: 0x332617,
-    emissiveIntensity: 0.3,
-    roughness: 0.65,
+    color: 0xf2dfc2,
+    emissive: 0x342616,
+    emissiveIntensity: 0.28,
+    roughness: 0.88,
   });
   const antlerMat = new THREE.MeshStandardMaterial({
-    color: 0xf5d694,
-    emissive: 0x4b3510,
-    emissiveIntensity: 0.38,
-    roughness: 0.38,
-    metalness: 0.35,
+    color: 0xd8b47c,
+    emissive: 0x36240c,
+    emissiveIntensity: 0.32,
+    roughness: 0.62,
+    metalness: 0.12,
   });
-  const rudolphNoseMat = new THREE.MeshStandardMaterial({
-    color: 0xff2848,
-    emissive: 0xff1e44,
-    emissiveIntensity: 2.2,
-    roughness: 0.18,
+  const harnessMat = new THREE.MeshStandardMaterial({
+    color: 0x9e1628,
+    emissive: 0x2e040a,
+    emissiveIntensity: 0.4,
+    roughness: 0.56,
     metalness: 0.1,
   });
+  const rudolphNoseMat = new THREE.MeshStandardMaterial({
+    color: 0xff2c4e,
+    emissive: 0xff1e42,
+    emissiveIntensity: 2.4,
+    roughness: 0.2,
+    metalness: 0.05,
+  });
 
-  // 1. Baroque Sculpted Sleigh Body (Extruded curved side profile!)
+  // 1. Royal Carved Baroque Sleigh Body with Glowing Gold Trim, Fairy Lights, Wreaths & Lantern!
   const sleighShape = new THREE.Shape();
-  sleighShape.moveTo(-1.12, -0.02);
-  sleighShape.lineTo(0.86, -0.02);
-  sleighShape.quadraticCurveTo(1.18, 0.14, 1.06, 0.44);
-  sleighShape.quadraticCurveTo(0.88, 0.58, 0.72, 0.42);
-  sleighShape.quadraticCurveTo(0.32, 0.26, -0.35, 0.42);
-  sleighShape.quadraticCurveTo(-0.92, 0.58, -1.16, 0.86);
-  sleighShape.quadraticCurveTo(-1.26, 0.42, -1.12, -0.02);
+  sleighShape.moveTo(-1.18, -0.02);
+  sleighShape.lineTo(0.88, -0.02);
+  sleighShape.quadraticCurveTo(1.26, 0.16, 1.12, 0.5);
+  sleighShape.quadraticCurveTo(0.95, 0.66, 0.74, 0.44);
+  sleighShape.quadraticCurveTo(0.32, 0.22, -0.34, 0.38);
+  sleighShape.quadraticCurveTo(-0.92, 0.56, -1.24, 0.96);
+  sleighShape.quadraticCurveTo(-1.36, 0.46, -1.18, -0.02);
 
   const sleighGeo = new THREE.ExtrudeGeometry(sleighShape, {
-    depth: 0.82,
+    depth: 0.84,
     bevelEnabled: true,
     bevelThickness: 0.05,
     bevelSize: 0.04,
-    bevelSegments: 3,
+    bevelSegments: 4,
   });
-  sleighGeo.translate(0, 0, -0.41);
-  const sleighBody = new THREE.Mesh(sleighGeo, crimsonVelvet);
-  squad.add(sleighBody);
+  sleighGeo.translate(0, 0, -0.42);
+  squad.add(new THREE.Mesh(sleighGeo, sleighLacquer));
 
-  // Golden baroque top rim rails on both sides of sleigh
-  for (const side of [-0.43, 0.43]) {
+  // Ornate gold rails, warm glowing fairy-light bulbs & Christmas pine wreaths on BOTH sides!
+  const railCurvePts = [
+    new THREE.Vector3(-1.22, 0.95, 0),
+    new THREE.Vector3(-0.72, 0.5, 0),
+    new THREE.Vector3(0.05, 0.33, 0),
+    new THREE.Vector3(0.8, 0.48, 0),
+    new THREE.Vector3(1.12, 0.48, 0),
+  ];
+  const railCurve = new THREE.CatmullRomCurve3(railCurvePts);
+
+  for (const side of [-0.455, 0.455]) {
+    // Upper golden baroque rail
     squad.add(
       createCurveTube(
-        [
-          { x: -1.14, y: 0.86, z: side },
-          { x: -0.68, y: 0.52, z: side },
-          { x: 0.05, y: 0.36, z: side },
-          { x: 0.78, y: 0.48, z: side },
-          { x: 1.05, y: 0.42, z: side },
-        ],
+        railCurvePts.map((p) => ({ x: p.x, y: p.y, z: side })),
         0.032,
-        goldTrimMat,
-        24,
-        8
-      )
-    );
-  }
-
-  // 2. Sweeping Curled Metallic Gold Sleigh Runners + Struts
-  for (const rz of [-0.42, 0.42]) {
-    squad.add(
-      createCurveTube(
-        [
-          { x: -1.26, y: -0.4, z: rz },
-          { x: -0.35, y: -0.42, z: rz },
-          { x: 0.65, y: -0.42, z: rz },
-          { x: 1.18, y: -0.34, z: rz },
-          { x: 1.48, y: -0.1, z: rz },
-          { x: 1.38, y: 0.16, z: rz },
-          { x: 1.14, y: 0.12, z: rz },
-        ],
-        0.036,
-        goldTrimMat,
+        antiqueGoldMat,
         30,
         8
       )
     );
-    for (const sx of [-0.74, 0.46]) {
+    // Lower golden filigree trim rail
+    squad.add(
+      createCurveTube(
+        [
+          { x: -1.04, y: 0.16, z: side * 1.02 },
+          { x: -0.35, y: 0.06, z: side * 1.02 },
+          { x: 0.38, y: 0.06, z: side * 1.02 },
+          { x: 0.96, y: 0.18, z: side * 1.02 },
+        ],
+        0.02,
+        antiqueGoldMat,
+        22,
+        6
+      )
+    );
+
+    // 8 warm glowing golden fairy-light bulbs studded along the upper sleigh curve!
+    for (let k = 0; k < 8; k++) {
+      const pt = railCurve.getPoint(0.06 + (k / 7) * 0.88);
+      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.028, 10, 8), fairyBulbMat);
+      bulb.position.set(pt.x, pt.y - 0.045, side * 1.03);
+      squad.add(bulb);
+    }
+
+    // Lush 3D Christmas Pine Wreath mounted on the sleigh side panel with crimson bow & gold berries!
+    const wreath = new THREE.Group();
+    wreath.position.set(-0.72, 0.35, side * 1.04);
+    wreath.add(new THREE.Mesh(new THREE.TorusGeometry(0.165, 0.048, 10, 22), wreathPineMat));
+    // Cute 2-loop crimson satin ribbon bow at top-center of wreath
+    for (const bSide of [-1, 1]) {
+      const loop = new THREE.Mesh(new THREE.SphereGeometry(0.052, 10, 8), santaVelvetMat);
+      loop.position.set(bSide * 0.052, 0.13, side > 0 ? 0.032 : -0.032);
+      loop.scale.set(1.25, 0.72, 0.55);
+      loop.rotation.z = bSide * 0.35;
+      wreath.add(loop);
+    }
+    const knot = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 8), santaVelvetMat);
+    knot.position.set(0, 0.125, side > 0 ? 0.04 : -0.04);
+    wreath.add(knot);
+    // Tiny gleaming gold berries around the wreath
+    for (let gIdx = 0; gIdx < 6; gIdx++) {
+      const ga = (gIdx / 6) * TAU + 0.4;
+      const berry = new THREE.Mesh(new THREE.SphereGeometry(0.018, 8, 8), fairyBulbMat);
+      berry.position.set(Math.cos(ga) * 0.165, Math.sin(ga) * 0.165, side > 0 ? 0.038 : -0.038);
+      wreath.add(berry);
+    }
+    squad.add(wreath);
+  }
+
+  // Warm Glowing Brass-and-Glass Lantern hanging beside Santa (with real warm PointLight!)
+  const lantern = new THREE.Group();
+  lantern.position.set(0.42, 0.34, 0.51);
+  const lanternCore = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.058, 0.17, 12), fairyBulbMat);
+  lantern.add(lanternCore);
+  const lanternCap = new THREE.Mesh(new THREE.ConeGeometry(0.095, 0.08, 12), antiqueGoldMat);
+  lanternCap.position.y = 0.115;
+  lantern.add(lanternCap);
+  const lanternBase = new THREE.Mesh(new THREE.CylinderGeometry(0.078, 0.085, 0.036, 12), antiqueGoldMat);
+  lanternBase.position.y = -0.095;
+  lantern.add(lanternBase);
+  const lanternLight = new THREE.PointLight(0xffca64, 2.0, 5.2, 1.7);
+  lanternLight.position.set(0, 0.04, 0.08);
+  lantern.add(lanternLight);
+  squad.add(lantern);
+
+  // 2. Graceful Sweeping Antique-Gold Baroque Runners + Curved Struts + Runner Fairy Accents
+  for (const rz of [-0.42, 0.42]) {
+    squad.add(
+      createCurveTube(
+        [
+          { x: -1.32, y: -0.39, z: rz },
+          { x: -0.36, y: -0.41, z: rz },
+          { x: 0.68, y: -0.41, z: rz },
+          { x: 1.24, y: -0.33, z: rz },
+          { x: 1.54, y: -0.06, z: rz },
+          { x: 1.43, y: 0.21, z: rz },
+          { x: 1.18, y: 0.16, z: rz },
+          { x: 1.27, y: 0.05, z: rz },
+        ],
+        0.032,
+        antiqueGoldMat,
+        34,
+        8
+      )
+    );
+    for (const sx of [-0.82, -0.1, 0.54]) {
       squad.add(
-        createLimbMesh({ x: sx, y: -0.42, z: rz }, { x: sx + 0.06, y: 0.02, z: rz }, 0.028, 0.028, goldTrimMat, 8)
+        createCurveTube(
+          [
+            { x: sx, y: -0.41, z: rz },
+            { x: sx + 0.05, y: -0.2, z: rz },
+            { x: sx + 0.09, y: 0.02, z: rz },
+          ],
+          0.024,
+          antiqueGoldMat,
+          10,
+          8
+        )
       );
+    }
+    // 5 subtle glowing golden accents along the sleigh runner
+    for (let rb = 0; rb < 5; rb++) {
+      const rBulb = new THREE.Mesh(new THREE.SphereGeometry(0.02, 8, 8), fairyBulbMat);
+      rBulb.position.set(-0.92 + rb * 0.52, -0.405, rz);
+      squad.add(rBulb);
     }
   }
 
-  // 3. Overflowing Velvet Gift Sack + Mini Colored Gifts behind Santa
-  const sack = new THREE.Mesh(new THREE.SphereGeometry(0.46, 18, 16), sackBurgundyMat);
-  sack.position.set(-0.62, 0.72, 0);
-  sack.scale.set(1.02, 1.06, 0.92);
-  squad.add(sack);
+  // 3. Joyful Stacked Pile of Wrapped Christmas Gift Boxes (matching our 4 experience themes!)
+  const stackedGifts: {
+    pos: Vec3;
+    rot: Vec3;
+    size: Vec3;
+    color: number;
+    ribbon: number;
+  }[] = [
+    { pos: { x: -0.82, y: 0.72, z: 0.12 }, rot: { x: 0.08, y: 0.28, z: -0.1 }, size: { x: 0.34, y: 0.32, z: 0.32 }, color: 0x7b2cbf, ribbon: 0xf4c45c }, // Amethyst
+    { pos: { x: -0.66, y: 0.74, z: -0.18 }, rot: { x: -0.06, y: -0.32, z: 0.08 }, size: { x: 0.32, y: 0.36, z: 0.3 }, color: 0x168aad, ribbon: 0xffe4a0 }, // Sapphire
+    { pos: { x: -0.96, y: 0.98, z: -0.04 }, rot: { x: 0.1, y: 0.42, z: -0.18 }, size: { x: 0.28, y: 0.26, z: 0.28 }, color: 0x1b9963, ribbon: 0xf4c45c }, // Emerald
+    { pos: { x: -0.64, y: 1.04, z: 0.08 }, rot: { x: -0.08, y: 0.18, z: 0.12 }, size: { x: 0.28, y: 0.26, z: 0.28 }, color: 0xd62238, ribbon: 0xffe28a }, // Crimson
+    { pos: { x: -0.8, y: 1.24, z: -0.02 }, rot: { x: 0.06, y: -0.25, z: -0.06 }, size: { x: 0.22, y: 0.2, z: 0.22 }, color: 0xd99b26, ribbon: 0xd62238 }, // Gold topper
+  ];
 
-  const sackTie = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.03, 8, 18), goldTrimMat);
-  sackTie.position.set(-0.62, 1.12, 0);
-  sackTie.rotation.x = Math.PI * 0.5;
-  squad.add(sackTie);
-
-  // 2 festive mini gifts peeking from the sack
-  const miniGiftColors = [0x3894ff, 0x32cc86];
-  for (let i = 0; i < 2; i++) {
-    const mgMat = new THREE.MeshStandardMaterial({
-      color: miniGiftColors[i]!,
-      emissive: i === 0 ? 0x0b224a : 0x083320,
-      emissiveIntensity: 0.4,
-      roughness: 0.32,
-      metalness: 0.2,
+  for (const gSpec of stackedGifts) {
+    const gBox = new THREE.Group();
+    gBox.position.set(gSpec.pos.x, gSpec.pos.y, gSpec.pos.z);
+    gBox.rotation.set(gSpec.rot.x, gSpec.rot.y, gSpec.rot.z);
+    const boxMat = new THREE.MeshStandardMaterial({
+      color: gSpec.color,
+      emissive: gSpec.color,
+      emissiveIntensity: 0.2,
+      roughness: 0.42,
+      metalness: 0.12,
     });
-    const mg = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.22, 0.22), mgMat);
-    mg.position.set(-0.56 - i * 0.14, 1.2 + i * 0.04, (i === 0 ? 1 : -1) * 0.14);
-    mg.rotation.set(0.2, 0.4 * (i + 1), -0.25);
-    squad.add(mg);
+    const ribMat = new THREE.MeshStandardMaterial({
+      color: gSpec.ribbon,
+      emissive: gSpec.ribbon,
+      emissiveIntensity: 0.28,
+      roughness: 0.3,
+      metalness: 0.55,
+    });
+    gBox.add(new THREE.Mesh(new THREE.BoxGeometry(gSpec.size.x, gSpec.size.y, gSpec.size.z), boxMat));
+    gBox.add(new THREE.Mesh(new THREE.BoxGeometry(gSpec.size.x * 1.04, gSpec.size.y * 1.04, gSpec.size.z * 0.2), ribMat));
+    gBox.add(new THREE.Mesh(new THREE.BoxGeometry(gSpec.size.x * 0.2, gSpec.size.y * 1.04, gSpec.size.z * 1.04), ribMat));
+    // Cute double-loop satin bow on top
+    for (const bSide of [-1, 1]) {
+      const bowLoop = new THREE.Mesh(new THREE.SphereGeometry(gSpec.size.x * 0.19, 8, 8), ribMat);
+      bowLoop.position.set(bSide * gSpec.size.x * 0.18, gSpec.size.y * 0.56, 0);
+      bowLoop.scale.set(1.25, 0.72, 0.75);
+      bowLoop.rotation.z = bSide * 0.4;
+      gBox.add(bowLoop);
+    }
+    squad.add(gBox);
   }
 
-  // 4. Sculpted Santa Claus (Coat, Belt + Buckle, Collar, Rosy Face, Flowing Beard, Curved Cap & Waving Arm!)
-  const torso = new THREE.Mesh(new THREE.SphereGeometry(0.35, 18, 16), santaSuitMat);
-  torso.position.set(0.06, 0.84, 0);
-  torso.scale.set(0.98, 1.14, 0.9);
-  squad.add(torso);
+  // 4. Friendly Pixar-Style Jolly Santa Claus (Cozy Velvet Coat, Rosy Cheeks, Sparkling Eyes, Cloud Beard!)
+  const coatPts = [
+    new THREE.Vector2(0.01, 0.38),
+    new THREE.Vector2(0.4, 0.42),
+    new THREE.Vector2(0.39, 0.62),
+    new THREE.Vector2(0.34, 0.78), // clean waist inside belt
+    new THREE.Vector2(0.35, 0.98),
+    new THREE.Vector2(0.3, 1.16), // cozy broad shoulders
+    new THREE.Vector2(0.17, 1.24),
+  ];
+  const santaCoat = new THREE.Mesh(new THREE.LatheGeometry(coatPts, 24), santaVelvetMat);
+  santaCoat.position.set(0.14, 0, 0);
+  squad.add(santaCoat);
 
-  // Black leather belt + golden buckle
-  const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.11, 20), darkLeatherMat);
-  belt.position.set(0.06, 0.77, 0);
-  belt.scale.set(1, 1, 0.92);
+  // Fluffy snow-white center coat fur strip
+  const furStrip = new THREE.Mesh(new THREE.CapsuleGeometry(0.055, 0.56, 8, 12), furWhiteMat);
+  furStrip.position.set(0.48, 0.82, 0);
+  furStrip.scale.set(0.55, 1, 1.25);
+  squad.add(furStrip);
+
+  // Cozy seated crimson thighs + fluffy white boot cuffs peeking forward inside the sleigh!
+  for (const side of [-1, 1]) {
+    squad.add(createLimbMesh({ x: 0.24, y: 0.52, z: side * 0.16 }, { x: 0.64, y: 0.48, z: side * 0.17 }, 0.135, 0.115, santaVelvetMat, 12));
+    const bootCuff = new THREE.Mesh(new THREE.TorusGeometry(0.105, 0.04, 8, 16), furWhiteMat);
+    bootCuff.position.set(0.66, 0.47, side * 0.17);
+    bootCuff.rotation.y = Math.PI * 0.5;
+    squad.add(bootCuff);
+    const boot = new THREE.Mesh(new THREE.SphereGeometry(0.105, 12, 10), darkLeatherMat);
+    boot.position.set(0.76, 0.46, side * 0.17);
+    boot.scale.set(1.25, 0.88, 0.92);
+    squad.add(boot);
+  }
+
+  // Clean fitted wide leather belt outside waist (r = 0.368 > coat waist 0.34 -> ZERO z-fighting!)
+  const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.368, 0.372, 0.11, 24), darkLeatherMat);
+  belt.position.set(0.14, 0.77, 0);
   squad.add(belt);
 
-  const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.13, 0.15), goldTrimMat);
-  buckle.position.set(0.39, 0.77, 0);
-  squad.add(buckle);
+  // Sculpted 4-bar rounded golden square buckle (like reference Santa!)
+  const buckleGrp = new THREE.Group();
+  buckleGrp.position.set(0.515, 0.77, 0);
+  const bTop = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.024, 0.145), antiqueGoldMat);
+  bTop.position.y = 0.056;
+  const bBot = bTop.clone();
+  bBot.position.y = -0.056;
+  const bLeft = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.135, 0.024), antiqueGoldMat);
+  bLeft.position.z = -0.062;
+  const bRight = bLeft.clone();
+  bRight.position.z = 0.062;
+  buckleGrp.add(bTop, bBot, bLeft, bRight);
+  squad.add(buckleGrp);
 
-  // Plush white fur collar & front trim
-  const furCollar = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.068, 10, 20), furWhiteMat);
-  furCollar.position.set(0.08, 1.17, 0);
-  furCollar.rotation.x = Math.PI * 0.5;
+  // Thick plush snowy-white fur collar ruff
+  const furCollar = new THREE.Mesh(new THREE.TorusGeometry(0.25, 0.072, 10, 22), furWhiteMat);
+  furCollar.position.set(0.15, 1.18, 0);
+  furCollar.rotation.set(Math.PI * 0.5, 0, 0.08);
   squad.add(furCollar);
 
-  // Head & rosy face
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.185, 16, 14), skinMat);
-  head.position.set(0.12, 1.35, 0);
+  // Friendly rounded Pixar Santa head with rosy cheeks, sparkling eyes & joyful smile!
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.195, 20, 18), skinMat);
+  head.position.set(0.18, 1.38, 0);
+  head.scale.set(1.02, 0.98, 1.0);
   squad.add(head);
 
-  // Flowing sculpted snowy-white beard
-  const beard = createLimbMesh({ x: 0.24, y: 1.3, z: 0 }, { x: 0.33, y: 0.95, z: 0 }, 0.165, 0.065, furWhiteMat, 12);
-  squad.add(beard);
+  // Cute rounded plump rosy nose
+  const santaNose = new THREE.Mesh(new THREE.SphereGeometry(0.052, 12, 10), rosyCheekMat);
+  santaNose.position.set(0.375, 1.37, 0);
+  santaNose.scale.set(0.95, 0.85, 1.12);
+  squad.add(santaNose);
 
-  // Curved Santa Cap + white fur brim + pom-pom
-  const hatBrim = new THREE.Mesh(new THREE.TorusGeometry(0.19, 0.055, 10, 20), furWhiteMat);
-  hatBrim.position.set(0.11, 1.5, 0);
-  hatBrim.rotation.set(Math.PI * 0.5, 0, 0.12);
+  // Warm rosy cheeks, bright twinkling eyes with white catchlights & plush snowy eyebrows!
+  for (const side of [-1, 1]) {
+    const cheek = new THREE.Mesh(new THREE.SphereGeometry(0.058, 12, 10), rosyCheekMat);
+    cheek.position.set(0.325, 1.335, side * 0.105);
+    cheek.scale.set(0.75, 0.68, 0.88);
+    squad.add(cheek);
+
+    const sEyeWhite = new THREE.Mesh(new THREE.SphereGeometry(0.028, 10, 8), eyeWhiteMat);
+    sEyeWhite.position.set(0.34, 1.425, side * 0.068);
+    squad.add(sEyeWhite);
+
+    const sPupil = new THREE.Mesh(new THREE.SphereGeometry(0.022, 10, 8), darkLeatherMat);
+    sPupil.position.set(0.354, 1.425, side * 0.072);
+    squad.add(sPupil);
+
+    const sCatch = new THREE.Mesh(new THREE.SphereGeometry(0.008, 8, 8), eyeWhiteMat);
+    sCatch.position.set(0.368, 1.434, side * 0.078);
+    squad.add(sCatch);
+
+    // Friendly fluffy white arched eyebrows
+    squad.add(
+      createCurveTube(
+        [
+          { x: 0.345, y: 1.47, z: side * 0.032 },
+          { x: 0.352, y: 1.486, z: side * 0.072 },
+          { x: 0.332, y: 1.472, z: side * 0.11 },
+        ],
+        0.017,
+        furWhiteMat,
+        8,
+        8
+      )
+    );
+
+    // Cute soft ears peeking under hat brim
+    const sEar = new THREE.Mesh(new THREE.SphereGeometry(0.044, 10, 8), skinMat);
+    sEar.position.set(0.16, 1.38, side * 0.19);
+    sEar.scale.set(0.65, 1.0, 0.55);
+    squad.add(sEar);
+  }
+
+  // Cheerful smiling mouth peeking beneath the sweeping mustache!
+  const smileMouth = new THREE.Mesh(new THREE.SphereGeometry(0.038, 10, 8), harnessMat);
+  smileMouth.position.set(0.355, 1.29, 0);
+  smileMouth.scale.set(0.65, 0.72, 1.15);
+  squad.add(smileMouth);
+
+  // Sweeping Pixar curled handlebar mustache (curving happily up at both tips!)
+  for (const side of [-1, 1]) {
+    squad.add(
+      createCurveTube(
+        [
+          { x: 0.375, y: 1.32, z: side * 0.012 },
+          { x: 0.382, y: 1.305, z: side * 0.085 },
+          { x: 0.345, y: 1.318, z: side * 0.145 },
+          { x: 0.315, y: 1.352, z: side * 0.168 },
+        ],
+        0.036,
+        furWhiteMat,
+        12,
+        10
+      )
+    );
+  }
+
+  // Plush cloud-like multi-tuft snowy-white Santa beard (full, cuddly rounded Pixar volume!)
+  const beardPuffs: { x: number; y: number; z: number; sx: number; sy: number; sz: number }[] = [
+    { x: 0.31, y: 1.18, z: 0, sx: 0.155, sy: 0.175, sz: 0.175 },
+    { x: 0.33, y: 1.03, z: 0, sx: 0.145, sy: 0.165, sz: 0.145 },
+    { x: 0.31, y: 0.91, z: 0, sx: 0.115, sy: 0.135, sz: 0.11 },
+    { x: 0.27, y: 1.22, z: 0.125, sx: 0.115, sy: 0.135, sz: 0.105 },
+    { x: 0.27, y: 1.22, z: -0.125, sx: 0.115, sy: 0.135, sz: 0.105 },
+    { x: 0.28, y: 1.08, z: 0.105, sx: 0.11, sy: 0.13, sz: 0.1 },
+    { x: 0.28, y: 1.08, z: -0.105, sx: 0.11, sy: 0.13, sz: 0.1 },
+  ];
+  for (const puff of beardPuffs) {
+    const bp = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 12), furWhiteMat);
+    bp.position.set(puff.x, puff.y, puff.z);
+    bp.scale.set(puff.sx, puff.sy, puff.sz);
+    squad.add(bp);
+  }
+
+  // Cozy slouching velvet Santa hat with thick plush snowy fur brim & big round pom-pom
+  const hatBrim = new THREE.Mesh(new THREE.TorusGeometry(0.195, 0.068, 12, 24), furWhiteMat);
+  hatBrim.position.set(0.16, 1.54, 0);
+  hatBrim.rotation.set(Math.PI * 0.5, 0, 0.18);
   squad.add(hatBrim);
 
   squad.add(
     createCurveTube(
       [
-        { x: 0.1, y: 1.52, z: 0 },
-        { x: -0.04, y: 1.82, z: 0 },
-        { x: -0.31, y: 1.71, z: 0 },
+        { x: 0.16, y: 1.56, z: 0 },
+        { x: 0.04, y: 1.84, z: 0 },
+        { x: -0.18, y: 1.82, z: 0 },
+        { x: -0.34, y: 1.7, z: 0 },
       ],
-      0.115,
-      santaSuitMat,
-      14,
-      10
+      0.112,
+      santaVelvetMat,
+      18,
+      14
     )
   );
-  const pom = new THREE.Mesh(new THREE.SphereGeometry(0.075, 12, 10), furWhiteMat);
-  pom.position.set(-0.34, 1.69, 0);
+  const pom = new THREE.Mesh(new THREE.SphereGeometry(0.088, 14, 12), furWhiteMat);
+  pom.position.set(-0.37, 1.67, 0);
   squad.add(pom);
 
-  // Left arm holding reins
-  squad.add(createLimbMesh({ x: 0.14, y: 1.08, z: -0.22 }, { x: 0.45, y: 1.02, z: -0.14 }, 0.088, 0.072, santaSuitMat, 10));
-  const leftCuff = new THREE.Mesh(new THREE.TorusGeometry(0.072, 0.028, 8, 14), furWhiteMat);
-  leftCuff.position.set(0.42, 1.03, -0.15);
+  // Left arm holding the festive crimson reins
+  squad.add(createLimbMesh({ x: 0.18, y: 1.1, z: -0.24 }, { x: 0.54, y: 1.0, z: -0.14 }, 0.095, 0.08, santaVelvetMat, 12));
+  const leftCuff = new THREE.Mesh(new THREE.TorusGeometry(0.078, 0.032, 10, 16), furWhiteMat);
+  leftCuff.position.set(0.51, 1.01, -0.15);
   leftCuff.rotation.y = Math.PI * 0.5;
   squad.add(leftCuff);
-  const leftMitten = new THREE.Mesh(new THREE.SphereGeometry(0.075, 12, 10), crimsonVelvet);
-  leftMitten.position.set(0.5, 1.02, -0.12);
+  const leftMitten = new THREE.Mesh(new THREE.SphereGeometry(0.076, 12, 10), furWhiteMat);
+  leftMitten.position.set(0.59, 1.0, -0.12);
   squad.add(leftMitten);
 
-  // Right waving arm (pivoted at shoulder for joyful wave!)
+  // Right arm warmly raised waving!
   const wavingArm = new THREE.Group();
-  wavingArm.position.set(0.14, 1.08, 0.24);
-  wavingArm.add(createLimbMesh({ x: 0, y: 0, z: 0 }, { x: 0.18, y: 0.16, z: 0.1 }, 0.088, 0.072, santaSuitMat, 10));
-  wavingArm.add(createLimbMesh({ x: 0.18, y: 0.16, z: 0.1 }, { x: 0.28, y: 0.48, z: 0.08 }, 0.072, 0.065, santaSuitMat, 10));
-  const rightCuff = new THREE.Mesh(new THREE.TorusGeometry(0.068, 0.026, 8, 14), furWhiteMat);
-  rightCuff.position.set(0.27, 0.44, 0.08);
+  wavingArm.position.set(0.18, 1.1, 0.25);
+  wavingArm.add(createLimbMesh({ x: 0, y: 0, z: 0 }, { x: 0.18, y: 0.12, z: 0.11 }, 0.095, 0.08, santaVelvetMat, 12));
+  wavingArm.add(createLimbMesh({ x: 0.18, y: 0.12, z: 0.11 }, { x: 0.28, y: 0.42, z: 0.09 }, 0.08, 0.07, santaVelvetMat, 12));
+  const rightCuff = new THREE.Mesh(new THREE.TorusGeometry(0.072, 0.032, 10, 16), furWhiteMat);
+  rightCuff.position.set(0.27, 0.38, 0.09);
   rightCuff.rotation.x = Math.PI * 0.5;
   wavingArm.add(rightCuff);
-  const rightMitten = new THREE.Mesh(new THREE.SphereGeometry(0.076, 12, 10), crimsonVelvet);
-  rightMitten.position.set(0.3, 0.55, 0.08);
+  const rightMitten = new THREE.Mesh(new THREE.SphereGeometry(0.076, 12, 10), furWhiteMat);
+  rightMitten.position.set(0.29, 0.48, 0.09);
   wavingArm.add(rightMitten);
   squad.add(wavingArm);
 
-  // 5. Two Sculpted Leaping Reindeer + Golden Catenary Reins!
-  const reindeerLegGroups: THREE.Group[] = [];
-  const handLocal: Vec3 = { x: 0.5, y: 1.02, z: -0.12 };
+  // 5. Two Adorable Pixar-Style Leaping Reindeer + Festive Crimson Reins!
+  const reindeerRigs: { frontLegs: THREE.Group; backLegs: THREE.Group; headPivot: THREE.Group }[] = [];
+  const handLocal: Vec3 = { x: 0.59, y: 1.0, z: -0.12 };
 
   for (const rOff of reindeerOffsets) {
-    const { group: deerGroup, legsGroup } = buildSolidReindeer(
+    const rig = buildSolidReindeer(
       rOff.isLeader,
       deerCoatMat,
+      deerDarkCoatMat,
       deerBellyMat,
       darkLeatherMat,
+      eyeWhiteMat,
       antlerMat,
-      crimsonVelvet,
-      goldTrimMat,
+      harnessMat,
+      antiqueGoldMat,
       rudolphNoseMat
     );
-    deerGroup.position.set(rOff.x, rOff.y, rOff.z);
-    squad.add(deerGroup);
-    reindeerLegGroups.push(legsGroup);
+    rig.group.position.set(rOff.x, rOff.y, rOff.z);
+    squad.add(rig.group);
+    reindeerRigs.push(rig);
 
-    // Golden catenary rein from Santa's hand to reindeer collar
-    const collarPt: Vec3 = { x: rOff.x + 0.45, y: rOff.y + 0.64, z: rOff.z };
+    // Rich festive crimson leather rein draped gracefully from Santa's hand to reindeer collar!
+    const collarPt: Vec3 = { x: rOff.x + 0.48, y: rOff.y + 0.64, z: rOff.z };
     const reinPts: Vec3[] = [];
-    for (let k = 0; k <= 12; k++) {
-      reinPts.push(catenaryPoint(handLocal, collarPt, k / 12, 0.44));
+    for (let k = 0; k <= 14; k++) {
+      reinPts.push(catenaryPoint(handLocal, collarPt, k / 14, 0.42));
     }
-    squad.add(createCurveTube(reinPts, 0.015, goldTrimMat, 18, 6));
+    squad.add(createCurveTube(reinPts, 0.015, harnessMat, 18, 6));
   }
 
   const materials = collectMaterials(root);
-  const setOpacity = makeOpacityController(materials);
+  const baseSetOpacity = makeOpacityController(materials);
+  const setOpacity = (opacity: number) => {
+    baseSetOpacity(opacity);
+    lanternLight.intensity = 2.0 * clamp(opacity, 0, 1);
+  };
 
   return {
     group: root,
     materials,
     setOpacity,
+    setPitch: (angle: number) => {
+      squad.rotation.z = angle;
+    },
     updateMotion: (time: number, reducedMotion: boolean) => {
       const amp = reducedMotion ? 0.1 : 1.0;
-      wavingArm.rotation.z = Math.sin(time * 4.8) * 0.14 * amp;
-      for (let i = 0; i < reindeerLegGroups.length; i++) {
-        reindeerLegGroups[i]!.rotation.z = Math.sin(time * 6.5 + i * 1.1) * 0.14 * amp;
+      wavingArm.rotation.z = Math.sin(time * 4.5) * 0.16 * amp;
+      for (let i = 0; i < reindeerRigs.length; i++) {
+        const rig = reindeerRigs[i]!;
+        const phase = time * 6.4 + i * 1.35;
+        // Joyful out-of-phase bounding gallop!
+        rig.frontLegs.rotation.z = Math.sin(phase) * 0.36 * amp;
+        rig.backLegs.rotation.z = -Math.sin(phase - 0.55) * 0.4 * amp;
+        rig.headPivot.rotation.z = Math.sin(phase - 0.3) * 0.09 * amp;
       }
     },
     dispose: () => disposeObjectTree(root),
@@ -892,7 +1369,7 @@ export function createSolidGiftBoxes(): SolidGiftsHandle {
  * Runs cheerfully 180° opposite the holographic Reindeer around the Christmas Tree!
  * Faces +X in local coordinates to match `roleId = 7.0` tangent orbit rotation.
  */
-export function createSolidOrbitSnowman(): SolidSantaHandle {
+export function createSolidOrbitSnowman(): SolidAnimatedHandle {
   const root = new THREE.Group();
 
   const snowMat = new THREE.MeshPhysicalMaterial({

@@ -91,7 +91,7 @@ export function LetterModal({
 
         <div className="letter-signoff letter-signoff--slow">
           <p className="letter-closing">{formatLetterText(theme.closing, recipient)}</p>
-          <p className="letter-signature">{sender}</p>
+          {sender && <p className="letter-signature">{sender}</p>}
         </div>
 
         <p className="letter-footer-greeting">MERRY CHRISTMAS 2026</p>

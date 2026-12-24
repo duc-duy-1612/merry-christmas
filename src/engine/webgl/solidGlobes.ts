@@ -89,28 +89,46 @@ function createCurveTube(
   return new THREE.Mesh(geo, material);
 }
 
-/** Create a smooth bevelled 3D heart mesh (matched to parametric heart size) */
-function createHeartMesh(scale: number, material: THREE.Material): THREE.Mesh {
-  const shape = new THREE.Shape();
-  const steps = 48;
-  for (let i = 0; i <= steps; i++) {
-    const t = (i / steps) * TAU;
-    const x = 16 * Math.pow(Math.sin(t), 3) * scale;
-    const y =
-      (13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t)) * scale;
-    if (i === 0) shape.moveTo(x, y);
-    else shape.lineTo(x, y);
+/** Create a cute miniature closed 3D tulip bud with tiny stem & two V-leaves! */
+function createMiniTulipGroup(
+  scale: number,
+  innerMat: THREE.Material,
+  outerMat: THREE.Material,
+  jadeMat: THREE.Material
+): THREE.Group {
+  const g = new THREE.Group();
+  g.scale.setScalar(scale);
+
+  // Tiny slender curved stem
+  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.068, 1.05, 10), jadeMat);
+  stem.position.y = -0.52;
+  g.add(stem);
+
+  // Two cute miniature V-leaves flanking the tiny stem
+  for (const side of [-1, 1]) {
+    const lf = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), jadeMat);
+    lf.position.set(side * 0.24, -0.45, 0);
+    lf.scale.set(1.65, 0.42, 0.55);
+    lf.rotation.z = side * 0.72;
+    g.add(lf);
   }
-  shape.closePath();
-  const geo = new THREE.ExtrudeGeometry(shape, {
-    depth: 0.06,
-    bevelEnabled: true,
-    bevelThickness: 0.035,
-    bevelSize: 0.022,
-    bevelSegments: 2,
-  });
-  geo.translate(0, 0, -0.03);
-  return new THREE.Mesh(geo, material);
+
+  // Plump closed mini tulip bud core + 3 overlapping mini cupped petals
+  const core = new THREE.Mesh(new THREE.SphereGeometry(0.32, 16, 14), innerMat);
+  core.position.y = 0.28;
+  core.scale.set(0.92, 1.32, 0.92);
+  g.add(core);
+
+  for (let i = 0; i < 3; i++) {
+    const ang = (i * TAU) / 3 + 0.4;
+    const pet = new THREE.Mesh(new THREE.SphereGeometry(0.31, 14, 12), outerMat);
+    pet.position.set(Math.cos(ang) * 0.1, 0.26, Math.sin(ang) * 0.1);
+    pet.scale.set(0.84, 1.28, 0.76);
+    pet.rotation.y = -ang;
+    g.add(pet);
+  }
+
+  return g;
 }
 
 /** Shared Solid 3D Tiered Champagne-Gold Pedestal + Crisp Snowy Floor Mound */
@@ -463,7 +481,7 @@ function createTulipLeafGeometry(lf: {
 }
 
 /**
- * SOLID 3D GLOBE 1 (crimson): Tightly Closed Plump 3D Crystal Pink-Rose Tulip Bud + Clean V-Leaves + 3 Floating Hearts!
+ * SOLID 3D GLOBE 1 (crimson): Tightly Closed Plump 3D Crystal Pink-Rose Tulip Bud + Clean V-Leaves + 3 Floating Mini Tulips!
  */
 function createSolidTulipGlobe(theme: GiftTheme, yShift: number): SolidGlobeHandle {
   const root = new THREE.Group();
@@ -550,26 +568,18 @@ function createSolidTulipGlobe(theme: GiftTheme, yShift: number): SolidGlobeHand
     root.add(mesh);
   }
 
-  // 4. Three Floating Bevelled Rose-Gold Crystal Hearts framing the closed tulip bud
-  const heartMat = new THREE.MeshPhysicalMaterial({
-    color: 0xff7ca8,
-    emissive: 0xb82858,
-    emissiveIntensity: 0.78,
-    roughness: 0.22,
-    metalness: 0.35,
-    clearcoat: 0.85,
-  });
-  const heartMeshes: { mesh: THREE.Mesh; baseY: number; phase: number }[] = [];
-  for (const [idx, ht] of [
-    { cx: -1.24, cy: 2.52, cz: 0.28, scale: 0.021, yaw: 0.35 },
-    { cx: 1.26, cy: 2.34, cz: -0.2, scale: 0.019, yaw: -0.4 },
-    { cx: 0.82, cy: 3.3, cz: 0.36, scale: 0.016, yaw: 0.2 },
+  // 4. Three Adorable Floating Mini Crystal Tulip Buds framing the hero tulip!
+  const miniTulips: { group: THREE.Group; baseY: number; baseRotZ: number; phase: number }[] = [];
+  for (const [idx, mt] of [
+    { cx: -1.24, cy: 2.48, cz: 0.28, scale: 0.44, yaw: 0.35, tiltZ: 0.22 },
+    { cx: 1.24, cy: 2.28, cz: -0.22, scale: 0.41, yaw: -0.45, tiltZ: -0.24 },
+    { cx: 0.84, cy: 3.16, cz: 0.34, scale: 0.35, yaw: 0.2, tiltZ: -0.14 },
   ].entries()) {
-    const hm = createHeartMesh(ht.scale, heartMat);
-    hm.position.set(ht.cx, ht.cy + yShift, ht.cz);
-    hm.rotation.y = ht.yaw;
-    root.add(hm);
-    heartMeshes.push({ mesh: hm, baseY: ht.cy + yShift, phase: idx * 2.1 });
+    const grp = createMiniTulipGroup(mt.scale, innerPetalMat, outerPetalMat, jadeMat);
+    grp.position.set(mt.cx, mt.cy + yShift, mt.cz);
+    grp.rotation.set(0.08, mt.yaw, mt.tiltZ);
+    root.add(grp);
+    miniTulips.push({ group: grp, baseY: mt.cy + yShift, baseRotZ: mt.tiltZ, phase: idx * 2.1 });
   }
 
   const materials = collectMaterials(root);
@@ -578,8 +588,9 @@ function createSolidTulipGlobe(theme: GiftTheme, yShift: number): SolidGlobeHand
     setOpacity: makeOpacityController(materials),
     updateMotion: (time, reducedMotion) => {
       if (reducedMotion) return;
-      for (const h of heartMeshes) {
-        h.mesh.position.y = h.baseY + Math.sin(time * 2.2 + h.phase) * 0.055;
+      for (const t of miniTulips) {
+        t.group.position.y = t.baseY + Math.sin(time * 2.1 + t.phase) * 0.055;
+        t.group.rotation.z = t.baseRotZ + Math.sin(time * 1.45 + t.phase) * 0.06;
       }
     },
     dispose: () => disposeObjectTree(root),
@@ -587,7 +598,7 @@ function createSolidTulipGlobe(theme: GiftTheme, yShift: number): SolidGlobeHand
 }
 
 /**
- * SOLID 3D GLOBE 2 (sapphire): Snowman Couple (Boy + Girl) Holding Hands + Floating Heart + Streetlamp + Mini Pine!
+ * SOLID 3D GLOBE 2 (sapphire): Cheerful Winter Snowman Friends + Glowing Lantern + Streetlamp + Mini Pine!
  */
 function createSolidSnowmanGlobe(theme: GiftTheme, yShift: number): SolidGlobeHandle {
   const root = new THREE.Group();
@@ -811,21 +822,7 @@ function createSolidSnowmanGlobe(theme: GiftTheme, yShift: number): SolidGlobeHa
   gRightMit.position.set(0.8, 1.58, 0.15);
   girl.add(gRightMit);
 
-  // === 3. FLOATING GLOWING ROSE-GOLD HEART ABOVE THE COUPLE ===
-  const heartMat = new THREE.MeshPhysicalMaterial({
-    color: 0xff70a6,
-    emissive: 0xc4205c,
-    emissiveIntensity: 0.9,
-    roughness: 0.2,
-    metalness: 0.35,
-    clearcoat: 0.85,
-  });
-  const coupleHeart = createHeartMesh(0.022, heartMat);
-  const heartBaseY = 2.66 + yShift;
-  coupleHeart.position.set(-0.04, heartBaseY, 0.24);
-  root.add(coupleHeart);
-
-  // === 4. VINTAGE STREETLAMP & SNOW-DUSTED MINI PINE ===
+  // === 3. VINTAGE STREETLAMP & SNOW-DUSTED MINI PINE (peaceful winter night, no hearts!) ===
   addSolidStreetlamp(root, -1.84, -0.3, yShift, 2.18);
   addSolidMiniTree(root, 1.76, -0.34, yShift, 2.26, 0.68, 8, true);
 
@@ -835,9 +832,8 @@ function createSolidSnowmanGlobe(theme: GiftTheme, yShift: number): SolidGlobeHa
     setOpacity: makeOpacityController(materials),
     updateMotion: (time, reducedMotion) => {
       if (reducedMotion) return;
-      coupleHeart.position.y = heartBaseY + Math.sin(time * 2.4) * 0.06;
-      const p = 1 + Math.sin(time * 3.1) * 0.05;
-      coupleHeart.scale.setScalar(p);
+      // Gentle cozy lantern shimmer in the boy snowman's hand
+      lanternGlowMat.emissiveIntensity = 1.85 + Math.sin(time * 3.0) * 0.22;
     },
     dispose: () => disposeObjectTree(root),
   };

@@ -10,7 +10,7 @@ import {
 import { GIFT_ORDER, GIFT_THEMES, type GiftId, type GiftTheme } from '../../types/experience';
 
 export const PARTICLE_COUNT = 56000;
-export const FX_PARTICLE_COUNT = 13500;
+export const FX_PARTICLE_COUNT = 18000;
 export const FLYING_SANTA_COUNT = 11000;
 
 export interface ParticleSceneBuffer {
@@ -928,31 +928,8 @@ export function buildSantaSkyBuffer(): ParticleSceneBuffer {
     );
   }
 
-  // 3. Pure solid 3D Santa Sleigh + 2 Pulling Reindeer are rendered cleanly via solidSkySanta mesh (no particle shell over them!)
-  // Keep only the shimmering golden stardust wake trailing behind the sleigh (~4,500 particles, roleId = 3)
-  const sleighOrigin: Vec3 = { x: -2.4, y: 0.35, z: 0.2 };
-  const wakeN = Math.min(4500, b.remaining);
-  for (let i = 0; i < wakeN; i++) {
-    const u = Math.pow(rng(), 0.75);
-    const tailX = sleighOrigin.x - 1.3 - u * 5.8;
-    const spread = 0.16 + u * 1.05;
-    const tailY = sleighOrigin.y - 0.16 + Math.sin(u * 4.5) * 0.28 + (rng() - 0.5) * spread;
-    const tailZ = sleighOrigin.z + (rng() - 0.5) * spread;
-    const gold = rng() > 0.24;
-    b.add(
-      tailX,
-      tailY,
-      tailZ,
-      gold ? 255 : 216,
-      gold ? 224 : 242,
-      gold ? 124 : 255,
-      (1.08 - u * 0.42) * (0.75 + rng() * 0.4),
-      (1 - u * 0.85) * 0.92,
-      0.88,
-      3
-    );
-  }
-
+  // 3. Pure solid 3D Santa Sleigh + 2 Pulling Reindeer are rendered via solidSkySanta mesh,
+  // and the fluid, dynamically curving stardust trail behind the sleigh runs in Pass 3 (FX Kind 6, AdditiveBlending)!
   b.fillHidden();
   return b.build();
 }
@@ -1760,35 +1737,59 @@ function buildTulipGlobe(b: BufferBuilder, rng: () => number, yShift: number): v
     }
   }
 
-  // 4. Three floating 3D Rose-Gold Crystal Mini-Hearts framing the closed tulip bud (~3,200 particles!)
-  const hearts = [
-    { cx: -1.24, cy: 2.52, cz: 0.28, scale: 0.023, yaw: 0.35, n: 1100 },
-    { cx: 1.26, cy: 2.34, cz: -0.2, scale: 0.021, yaw: -0.4, n: 1050 },
-    { cx: 0.82, cy: 3.3, cz: 0.36, scale: 0.017, yaw: 0.2, n: 950 },
+  // 4. Three Floating Mini Crystal Tulip Buds framing the hero tulip (~3,200 particles!)
+  const miniTulips = [
+    { cx: -1.24, cy: 2.48, cz: 0.28, scale: 0.44, yaw: 0.35, tiltZ: 0.22 },
+    { cx: 1.24, cy: 2.28, cz: -0.22, scale: 0.41, yaw: -0.45, tiltZ: -0.24 },
+    { cx: 0.84, cy: 3.16, cz: 0.34, scale: 0.35, yaw: 0.2, tiltZ: -0.14 },
   ];
-  for (const ht of hearts) {
-    for (let i = 0; i < ht.n; i++) {
-      const t = rng() * TAU;
-      const fill = Math.sqrt(rng());
-      const hx = 16 * Math.pow(Math.sin(t), 3) * ht.scale * fill;
-      const hy =
-        (13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t)) *
-        ht.scale *
-        fill;
-      const hz = (rng() * 2 - 1) * 0.08 * (1 - fill * 0.45);
-      const rot = rotateY({ x: hx, y: hy, z: hz }, ht.yaw);
-      const isEdge = fill > 0.84;
+  for (const mt of miniTulips) {
+    const cosZ = Math.cos(mt.tiltZ);
+    const sinZ = Math.sin(mt.tiltZ);
+    const placeMini = (lx: number, ly: number, lz: number): Vec3 => {
+      const rx = (lx * cosZ - ly * sinZ) * mt.scale;
+      const ry = (lx * sinZ + ly * cosZ) * mt.scale;
+      const rot = rotateY({ x: rx, y: ry, z: lz * mt.scale }, mt.yaw);
+      return { x: mt.cx + rot.x, y: mt.cy + rot.y + yShift, z: mt.cz + rot.z };
+    };
+
+    // Tiny emerald stem + 2 tiny V-leaves (~280 particles)
+    for (let i = 0; i < 140; i++) {
+      const u = rng();
+      const a = rng() * TAU;
+      const r = 0.06 * (0.7 + 0.3 * rng());
+      const p = placeMini(Math.cos(a) * r, -1.02 + u * 1.02, Math.sin(a) * r);
+      b.add(p.x, p.y, p.z, 54, 188, 92, 0.92, 0.96, 0.35, 0);
+    }
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 70; i++) {
+        const u = rng();
+        const spread = (rng() - 0.5) * 0.14 * Math.sin(u * Math.PI);
+        const p = placeMini(side * (0.05 + u * 0.44), -0.68 + u * 0.44 + spread, (rng() - 0.5) * 0.08);
+        b.add(p.x, p.y, p.z, 72, 212, 108, 0.9, 0.96, 0.42, 0);
+      }
+    }
+
+    // Closed plump pink-rose mini tulip bud with frosted crystal rim (~760 particles)
+    for (let i = 0; i < 760; i++) {
+      const v = Math.pow(rng(), 0.88);
+      const a = rng() * TAU;
+      const theta = v * Math.PI * 0.92;
+      const py = 0.0 + ((1 - Math.cos(theta)) * 0.5) * 0.84;
+      const petalR = Math.pow(Math.sin(theta), 0.78) * 0.36 * (0.94 + 0.08 * Math.sin(a * 3));
+      const p = placeMini(Math.cos(a) * petalR, py, Math.sin(a) * petalR);
+      const isRim = v > 0.85;
       b.add(
-        ht.cx + rot.x,
-        ht.cy + rot.y + yShift,
-        ht.cz + rot.z,
+        p.x,
+        p.y,
+        p.z,
         255,
-        isEdge ? 228 : 132,
-        isEdge ? 214 : 182,
-        isEdge ? 1.12 : 0.98,
+        isRim ? 230 : Math.round(92 + v * 105),
+        isRim ? 244 : Math.round(162 + v * 72),
+        isRim ? 1.06 : 0.94,
         0.99,
-        isEdge ? 0.98 : 0.72,
-        isEdge ? 4 : 0
+        isRim ? 0.96 : 0.55,
+        isRim && rng() < 0.4 ? 4 : 0
       );
     }
   }
@@ -2276,32 +2277,24 @@ function buildSnowmanGlobe(
   b.addEllipsoid({ x: 0.8, y: 1.58, z: 0.15 }, 0.064, 0.058, 0.058, 140, gOrig, 1, () => [255, 112, 174], 1.02, 1.0, 0.45, 0);
 
   // =========================================================================
-  // 3. FLOATING GLOWING ROSE-GOLD HEART ABOVE THE COUPLE (~1,600 particles!)
+  // 3. SOFT WINTER STARLIGHT MOTES DRIFTING ABOVE THE TWO SNOWMEN (~480 particles!)
   // =========================================================================
-  const heartCx = -0.04;
-  const heartCy = 2.66;
-  const heartCz = 0.24;
-  for (let i = 0; i < 1600; i++) {
-    const t = rng() * TAU;
-    const fill = Math.sqrt(rng());
-    const hx = 16 * Math.pow(Math.sin(t), 3) * 0.024 * fill;
-    const hy =
-      (13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t)) *
-      0.024 *
-      fill;
-    const hz = (rng() * 2 - 1) * 0.08 * (1 - fill * 0.45);
-    const isEdge = fill > 0.82;
+  for (let i = 0; i < 480; i++) {
+    const a = rng() * TAU;
+    const rad = 0.65 + rng() * 1.45;
+    const ly = 0.9 + rng() * 2.1;
+    const warm = rng() < 0.48;
     b.add(
-      heartCx + hx,
-      heartCy + hy + yShift,
-      heartCz + hz,
-      255,
-      isEdge ? 228 : 118,
-      isEdge ? 196 : 176,
-      isEdge ? 1.16 : 1.0,
-      1.0,
-      isEdge ? 0.98 : 0.76,
-      isEdge ? 4 : 0
+      Math.cos(a) * rad,
+      ly + yShift,
+      Math.sin(a) * rad,
+      warm ? 255 : 210,
+      warm ? 232 : 238,
+      warm ? 156 : 255,
+      0.8 + rng() * 0.42,
+      0.86,
+      0.95,
+      4
     );
   }
 
@@ -3094,12 +3087,13 @@ export function buildGlobeBuffer(theme: GiftTheme): ParticleSceneBuffer {
 }
 
 /**
- * ADDITIVE FX LAYER (13,500 particles):
+ * ADDITIVE FX LAYER (18,000 particles):
  * 1. Spherical Swirling Snowfall (2,400 — subtly tinted per gift theme!)
  * 2. Translucent Fresnel Glass Snow Globe Dome (5,500)
  * 3. Full 360° Spherical Ambient Starfield (2,000)
  * 4. Act 4 Celebratory Fireworks (2,400)
  * 5. Act 2 Circling Santa Golden Stardust Trail (1,200)
+ * 6. Act 1 Intertwined Double-Helix Golden Ribbon + 4-Point Star Sparkle Trail (4,500)
  */
 export function buildFxBuffer(theme: GiftTheme): ParticleSceneBuffer {
   const b = new BufferBuilder(998877, FX_PARTICLE_COUNT);
@@ -3185,8 +3179,8 @@ export function buildFxBuffer(theme: GiftTheme): ParticleSceneBuffer {
     b.add(0, 0, 0, col[0], col[1], col[2], 1.22, 0.95, 1.0, 4, [rng(), rng(), rng(), shellSlot]);
   }
 
-  // Kind 5: Act 2 Circling Santa Golden Stardust Trail (remaining ~1,200)
-  while (b.remaining > 0) {
+  // Kind 5: Act 2 Circling Santa Golden Stardust Trail (1,200)
+  for (let i = 0; i < 1200; i++) {
     const gold = rng() > 0.25;
     b.add(
       0,
@@ -3199,6 +3193,30 @@ export function buildFxBuffer(theme: GiftTheme): ParticleSceneBuffer {
       0.95,
       0.96,
       5
+    );
+  }
+
+  // Kind 6: Act 1 Intertwined Double-Helix Golden Ribbon + 4-Point Star Sparkle Trail (remaining ~4,500!)
+  while (b.remaining > 0) {
+    const toneRoll = rng();
+    const col: [number, number, number] =
+      toneRoll < 0.64
+        ? [255, 224, 130] // Warm luminous champagne gold ribbon & stars
+        : toneRoll < 0.86
+          ? [255, 246, 206] // Bright starlight cream-gold
+          : [198, 232, 255]; // Subtle icy moonlit accent
+    const isBigStar = rng() < 0.28;
+    b.add(
+      0,
+      0,
+      0,
+      col[0],
+      col[1],
+      col[2],
+      isBigStar ? 1.35 + rng() * 0.85 : 0.62 + rng() * 0.45,
+      0.94,
+      0.98,
+      6
     );
   }
 

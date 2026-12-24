@@ -125,11 +125,11 @@ describe('56,000-Particle Dual-Pass Three.js WebGL Scene Buffers', () => {
   });
 });
 
-describe('Crush personalization & 4 gift themes', () => {
+describe('Personalization & 4 gift themes', () => {
   it('sanitizes query params and falls back cleanly when omitted', () => {
     expect(parsePersonalization('')).toEqual({
       recipient: 'em',
-      sender: 'Gửi tặng em',
+      sender: '',
       hasCustomRecipient: false,
     });
 
@@ -139,7 +139,7 @@ describe('Crush personalization & 4 gift themes', () => {
     expect(custom.hasCustomRecipient).toBe(true);
   });
 
-  it('replaces {recipient} placeholders across all 4 themed crush letters', () => {
+  it('replaces {recipient} placeholders across all 4 themed Christmas letters', () => {
     for (const id of GIFT_ORDER) {
       const theme = GIFT_THEMES[id];
       expect(theme.paragraphs.length).toBe(3);

@@ -304,7 +304,7 @@ export const FX_VERTEX_SHADER = /* glsl */ `
 precision highp float;
 
 attribute vec3 aColor;
-attribute vec4 aMeta; // x: size, y: alpha, z: sparkle, w: fxKind (1=globeSnow, 2=fresnelGlass, 3=ambientStar, 4=firework, 5=santaTrail)
+attribute vec4 aMeta; // x: size, y: alpha, z: sparkle, w: fxKind (1=globeSnow, 2=fresnelGlass, 3=ambientStar, 4=firework, 5=santaTrail, 6=skySleighTrail)
 attribute vec4 aSeed;
 
 uniform float uTime;
@@ -319,6 +319,7 @@ uniform float uReducedMotion;
 varying vec3 vColor;
 varying float vAlpha;
 varying float vSparkle;
+varying float vStarShape;
 
 const float PI = 3.14159265359;
 const float TAU = 6.28318530718;
@@ -331,6 +332,24 @@ vec3 santaCirclePos(float sT) {
   return vec3(cos(ang) * rad, y, sin(ang) * rad);
 }
 
+// Exact world position of Santa's sleigh rear runner tips during Act 1 flight (with live pitch banking!)
+vec3 santaSkyRunnerPos(float sT, float gT, float mScale, float runnerZ) {
+  float flyU = clamp(sT / 6.2, 0.0, 1.0);
+  float swoop = clamp((sT - 4.6) / 1.8, 0.0, 1.0);
+  float shiftX = mix(-3.6, 3.8, flyU) * mScale;
+  float shiftY = sin(gT * 5.6 * mScale) * 0.16 * mScale - swoop * swoop * 1.65 * mScale;
+  float pitch = cos(gT * 5.6 * mScale) * 0.032 * mScale - swoop * 0.22 * mScale;
+
+  // Rear tip of antique-gold runner in squad local coords: (-1.32, -0.39, runnerZ), squad scale = 1.02 * 0.96 = 0.9792
+  float cp = cos(pitch);
+  float sp = sin(pitch);
+  float lx = -1.32;
+  float ly = -0.39;
+  float rx = (lx * cp - ly * sp) * 0.9792;
+  float ry = (lx * sp + ly * cp) * 0.9792;
+  return vec3(-2.4 + shiftX + rx, 0.35 + shiftY + ry, 0.2 + runnerZ * 0.9792);
+}
+
 void main() {
   float kind = aMeta.w;
   float size = aMeta.x;
@@ -338,6 +357,7 @@ void main() {
   float sparkle = aMeta.z;
   vec3 pos = position;
   vec3 col = aColor;
+  float starShape = 0.0;
   float mScale = uReducedMotion > 0.5 ? 0.15 : 1.0;
 
   // Kind 1: Snow Globe Spherical Swirling Snowfall (active in Globe & Letter scenes)
@@ -415,24 +435,83 @@ void main() {
       }
     }
   }
-  // Kind 5: Act 2 Circling Santa Golden Stardust Trail!
+  // Kind 5: Act 2 Circling Santa Golden Stardust Trail (true stationary-birth GPU wake!)
   else if (kind > 4.5 && kind < 5.5) {
     if (abs(uActiveScene - 1.0) > 0.25 || uSkipGiftDrop > 0.5 || uSceneTime < 1.2 || uSceneTime > 6.4) {
       alpha = 0.0;
     } else {
-      float ageLag = aSeed.x * 1.15;
+      float maxAge5 = 1.25;
+      float ageLag = mod(uSceneTime + aSeed.x * maxAge5, maxAge5);
       float bornT = uSceneTime - ageLag;
       if (bornT < 1.2 || bornT > 5.75) {
         alpha = 0.0;
       } else {
         vec3 trailOrigin = santaCirclePos(bornT);
-        float spread = 0.12 + ageLag * 0.42;
+        float ageNorm5 = ageLag / maxAge5;
+        float swirlA = aSeed.y * TAU + ageLag * 2.4;
+        float spread = 0.06 + pow(ageLag, 1.15) * 0.44;
         pos = trailOrigin + vec3(
-          (aSeed.y - 0.5) * spread,
-          (aSeed.z - 0.5) * spread - ageLag * 0.28,
-          (aSeed.w - 0.5) * spread
+          cos(swirlA) * spread,
+          (aSeed.z - 0.5) * spread - ageLag * 0.24,
+          sin(swirlA) * spread
         );
-        alpha *= (1.0 - ageLag / 1.15) * (0.65 + 0.35 * sin(uTime * 14.0 + aSeed.x * 30.0));
+        float fadeIn5 = smoothstep(0.0, 0.08, ageLag);
+        float fadeOut5 = pow(clamp(1.0 - ageNorm5, 0.0, 1.0), 1.55);
+        alpha *= fadeIn5 * fadeOut5 * (0.62 + 0.38 * sin(uTime * 13.0 + aSeed.z * TAU));
+        size *= mix(1.08, 0.35, ageNorm5);
+      }
+    }
+  }
+  // Kind 6: Act 1 Intertwined Double-Helix Golden Ribbon + 4-Point Star Sparkle Trail (inspired by reference clip!)
+  else if (kind > 5.5 && kind < 6.5) {
+    if (uActiveScene > 0.5 || uSceneTime < 0.42) {
+      alpha = 0.0;
+    } else {
+      float maxAge = 2.95;
+      float ageLag = mod(uSceneTime + aSeed.x * maxAge, maxAge);
+      float ageNorm = ageLag / maxAge;
+      float bornST = uSceneTime - ageLag;
+      float bornGT = uTime - ageLag;
+      if (bornST < 0.42) {
+        alpha = 0.0;
+      } else {
+        float runnerSign = aSeed.w > 0.5 ? 1.0 : -1.0;
+        vec3 emitOrigin = santaSkyRunnerPos(bornST, bornGT, mScale, runnerSign * 0.42);
+
+        if (aSeed.y < 0.56) {
+          // Two silky luminous intertwined double-helix golden light threads weaving behind the sleigh!
+          float helixAmp = (0.04 + sin(clamp(ageNorm * 1.15, 0.0, 1.0) * PI * 0.85) * 0.46) * mScale;
+          float helixPhase = bornST * 4.4 + ageLag * 1.15 + (runnerSign > 0.0 ? 0.0 : PI);
+          float tightJitter = 0.014 + ageNorm * 0.038;
+          pos = emitOrigin + vec3(
+            -ageLag * 0.12 * mScale + (aSeed.z - 0.5) * tightJitter,
+            sin(helixPhase) * helixAmp - ageLag * 0.05 * mScale + (aSeed.y - 0.28) * tightJitter,
+            -runnerSign * 0.40 * smoothstep(0.0, 0.65, ageLag) + cos(helixPhase) * helixAmp * 0.55 + (aSeed.w - 0.5) * tightJitter
+          );
+          alpha *= 0.94;
+          size *= mix(0.88, 0.34, ageNorm);
+        } else {
+          // Crisp drifting 4-point golden & starlight sparkles (✦) floating gently around the golden ribbons!
+          float swirlAng = aSeed.z * TAU + ageLag * (1.75 + aSeed.w * 1.35) * mScale;
+          float swirlR = (0.06 + pow(ageLag, 1.1) * (0.34 + aSeed.w * 0.44)) * mScale;
+          float windLag = -ageLag * (0.20 + aSeed.w * 0.18) * mScale;
+          float buoyY = (aSeed.w - 0.42) * ageLag * 0.26 * mScale;
+          pos = emitOrigin + vec3(
+            windLag + cos(swirlAng * 0.7) * swirlR * 0.3,
+            sin(swirlAng) * swirlR * 0.82 + buoyY,
+            cos(swirlAng) * swirlR * 0.85
+          );
+          starShape = aSeed.y > 0.72 ? 1.0 : 0.45;
+          alpha *= 0.88;
+          size *= mix(1.38, 0.45, ageNorm);
+        }
+
+        // Smooth birth at sleigh runners, silky exponential dissolve at tail, individual star twinkle!
+        float birthFade = smoothstep(0.42, 1.05, bornST);
+        float nozzleFadeIn = smoothstep(0.0, 0.06, ageLag);
+        float tailFadeOut = pow(clamp(1.0 - ageNorm, 0.0, 1.0), 1.55);
+        float twinkle = 0.48 + 0.52 * sin(uTime * (7.5 + aSeed.w * 10.5) + aSeed.z * TAU);
+        alpha *= birthFade * nozzleFadeIn * tailFadeOut * twinkle;
       }
     }
   }
@@ -440,13 +519,14 @@ void main() {
   vColor = col;
   vAlpha = clamp(alpha, 0.0, 1.0);
   vSparkle = sparkle;
+  vStarShape = starShape;
 
   vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
   float dist = max(1.5, -mvPosition.z);
   gl_Position = projectionMatrix * mvPosition;
 
   float ptSize = size * uPointScale * uPixelRatio * (11.5 / dist);
-  gl_PointSize = clamp(ptSize, 1.2 * uPixelRatio, 12.0 * uPixelRatio);
+  gl_PointSize = clamp(ptSize, 1.2 * uPixelRatio, 15.0 * uPixelRatio);
 }
 `;
 
@@ -456,6 +536,7 @@ precision highp float;
 varying vec3 vColor;
 varying float vAlpha;
 varying float vSparkle;
+varying float vStarShape;
 
 void main() {
   if (vAlpha <= 0.01) discard;
@@ -465,7 +546,19 @@ void main() {
 
   float core = exp(-d * d * 7.5);
   float halo = exp(-d * d * 2.1) * 0.45;
-  vec3 finalCol = mix(vColor, vec3(1.0, 0.99, 0.96), core * vSparkle * 0.65);
-  gl_FragColor = vec4(finalCol, vAlpha * clamp(core + halo, 0.0, 1.0));
+  float shapeMask = clamp(core + halo, 0.0, 1.0);
+
+  if (vStarShape > 0.01) {
+    float ax = abs(uv.x) * 2.0;
+    float ay = abs(uv.y) * 2.0;
+    float spikeH = exp(-ay * 14.0) * exp(-ax * 2.6);
+    float spikeV = exp(-ax * 14.0) * exp(-ay * 2.6);
+    float starCore = exp(-d * d * 12.0);
+    float starGlow = clamp(starCore + (spikeH + spikeV) * 0.92 + halo * 0.35, 0.0, 1.0);
+    shapeMask = mix(shapeMask, starGlow, vStarShape);
+  }
+
+  vec3 finalCol = mix(vColor, vec3(1.0, 0.99, 0.96), core * vSparkle * 0.68);
+  gl_FragColor = vec4(finalCol, vAlpha * shapeMask);
 }
 `;
