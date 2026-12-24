@@ -90,6 +90,21 @@ vec3 applyRoleMotion(vec3 p, float role, inout float alpha, inout float size, in
     return center + rotated;
   }
 
+  // Role 7.0: Orbiting Snowman running OPPOSITE (180° / +PI) to the Reindeer around the Christmas Tree!
+  if (role > 6.5 && role < 7.5) {
+    float appear = uSkipGiftDrop > 0.5 ? 1.0 : clamp((uSceneTime - 4.7) / 0.9, 0.0, 1.0);
+    alpha *= appear;
+    float orbitAng = uTime * 0.75 * mScale + PI;
+    float hop = abs(sin(uTime * 5.4 * mScale)) * 0.24 * mScale;
+    float waddle = sin(uTime * 5.4 * mScale) * 0.14 * mScale;
+    vec3 local = rotX(p, waddle);
+    local.y += hop;
+    vec3 rotated = rotY(local, -orbitAng - PI * 0.5);
+    float orbitR = 3.05;
+    vec3 center = vec3(cos(orbitAng) * orbitR, -1.28, sin(orbitAng) * orbitR);
+    return center + rotated;
+  }
+
   // Role 3.0: Lively, brisk Santa Sleigh & Galloping Reindeer flight in Act 1!
   if (role > 2.5 && role < 3.5) {
     float ph = uTime * 5.6 * mScale - p.x * 0.55;

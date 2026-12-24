@@ -128,8 +128,8 @@ describe('56,000-Particle Dual-Pass Three.js WebGL Scene Buffers', () => {
 describe('Crush personalization & 4 gift themes', () => {
   it('sanitizes query params and falls back cleanly when omitted', () => {
     expect(parsePersonalization('')).toEqual({
-      recipient: 'Hiền',
-      sender: 'Người luôn nghĩ về Hiền',
+      recipient: 'em',
+      sender: 'Gửi tặng em',
       hasCustomRecipient: false,
     });
 

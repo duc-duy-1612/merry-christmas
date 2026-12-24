@@ -17,6 +17,7 @@ import {
 } from '../engine/webgl/particleShaders';
 import {
   createSolidGiftBoxes,
+  createSolidOrbitSnowman,
   createSolidSantaSquad,
   createSolidTreeModel,
 } from '../engine/webgl/solidModels';
@@ -260,6 +261,12 @@ export function ExperienceCanvas({
     const solidGifts = createSolidGiftBoxes();
     solidGifts.root.visible = false;
     threeScene.add(solidGifts.root);
+
+    const solidOrbitSnowman = createSolidOrbitSnowman();
+    solidOrbitSnowman.group.visible = false;
+    solidOrbitSnowman.setOpacity(0);
+    solidOrbitSnowman.group.rotation.order = 'YXZ';
+    threeScene.add(solidOrbitSnowman.group);
 
     // Lazily cached solid 3D Snow Globe mesh cores (pedestal + snow mound + unique interior sculpture for each of the 4 gifts!)
     const solidGlobeCache = new Map<GiftId, SolidGlobeHandle>();
@@ -706,7 +713,7 @@ export function ExperienceCanvas({
         solidSkySanta.updateMotion(globalElapsed, reducedMotionRef.current);
       }
 
-      // === ACT 2: SOLID 3D CHRISTMAS TREE & 4 FALLING/INTERACTIVE GIFT BOXES ===
+      // === ACT 2: SOLID 3D CHRISTMAS TREE, 4 GIFTS & OPPOSITE ORBITING SNOWMAN ===
       const showSolidTree = activeScene === 'tree' && coreSmooth > 0.01;
       solidTree.group.visible = showSolidTree;
       solidGifts.root.visible = showSolidTree;
@@ -714,6 +721,25 @@ export function ExperienceCanvas({
         solidTree.setOpacity(coreSmooth);
         solidTree.updateMotion(globalElapsed, reducedMotionRef.current);
         warmGlowLight.position.set(Math.sin(globalElapsed * 0.7) * 1.8, 3.6, 2.6);
+
+        // Orbiting Snowman running 180° opposite the holographic Reindeer (matches GLSL roleId = 7.0!)
+        const smAppear = skipGiftDrop ? 1.0 : clamp((sceneElapsed - 4.7) / 0.9, 0, 1);
+        const smOpacity = coreSmooth * smAppear;
+        solidOrbitSnowman.group.visible = smOpacity > 0.01;
+        if (smOpacity > 0.01) {
+          const orbitAng = globalElapsed * 0.75 * mScale + Math.PI;
+          const hop = Math.abs(Math.sin(globalElapsed * 5.4 * mScale)) * 0.24 * mScale;
+          const waddle = Math.sin(globalElapsed * 5.4 * mScale) * 0.14 * mScale;
+          const orbitR = 3.05;
+          solidOrbitSnowman.group.position.set(
+            Math.cos(orbitAng) * orbitR,
+            -1.28 + hop,
+            Math.sin(orbitAng) * orbitR
+          );
+          solidOrbitSnowman.group.rotation.set(waddle, -orbitAng - Math.PI * 0.5, 0);
+          solidOrbitSnowman.setOpacity(smOpacity);
+          solidOrbitSnowman.updateMotion(globalElapsed, reducedMotionRef.current);
+        }
 
         const hoveredIdx = hoveredGiftRef.current ? GIFT_ORDER.indexOf(hoveredGiftRef.current) : -1;
         const openingIdx = openingGiftRef.current ? GIFT_ORDER.indexOf(openingGiftRef.current.id) : -1;
@@ -768,6 +794,8 @@ export function ExperienceCanvas({
             }
           }
         }
+      } else {
+        solidOrbitSnowman.group.visible = false;
       }
 
       // === ACT 3 & 4: SOLID 3D SNOW GLOBE CORES (Pedestal + Snow + Unique Sculpture for all 4 gifts!) ===
@@ -885,6 +913,7 @@ export function ExperienceCanvas({
       solidFlyingSanta.dispose();
       solidTree.dispose();
       solidGifts.dispose();
+      solidOrbitSnowman.dispose();
       for (const handle of solidGlobeCache.values()) {
         handle.dispose();
       }

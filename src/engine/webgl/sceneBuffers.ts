@@ -1001,7 +1001,7 @@ export function buildTreeBuffer(): ParticleSceneBuffer {
   const treeH = 5.15;
   const radiusScale = 2.24;
 
-  // 1. Lush, Solid, Dense 5-Tier Emerald Pine Foliage (~21,000 particles!)
+  // 1. Lush, Solid, Dense 5-Tier Emerald Pine Foliage (~18,800 particles!)
   const fairyPalette: [number, number, number][] = [
     [255, 236, 138],
     [255, 118, 186],
@@ -1009,8 +1009,8 @@ export function buildTreeBuffer(): ParticleSceneBuffer {
     [255, 252, 232],
     [214, 142, 255],
   ];
-  for (let i = 0; i < 21000; i++) {
-    const u = i / 21000;
+  for (let i = 0; i < 18800; i++) {
+    const u = i / 18800;
     const h = 1 - Math.sqrt(1 - u * 0.9994);
     const maxR = treeRadius(h) * radiusScale;
     const shell = 0.66 + 0.34 * Math.sqrt(rng());
@@ -1325,6 +1325,47 @@ export function buildTreeBuffer(): ParticleSceneBuffer {
 
   // 8. Sculpted Holographic Cyan-White Leaping Reindeer (~2,500 particles, roleId = 2!)
   addSculptedReindeer(b, { x: 0, y: 0, z: 0 }, 0.76, false, true, 2, 0.36);
+
+  // 9. Cheerful Running Snowman orbiting 180° opposite the Reindeer (~2,200 particles, facing +X, roleId = 7!)
+  const smOrigin: Vec3 = { x: 0, y: 0, z: 0 };
+  const smSnowCol = (_nx: number, ny: number, _nz: number): [number, number, number] => {
+    const lit = clamp(0.72 + ny * 0.3, 0.52, 1.08);
+    return [Math.round(clamp(202 + 52 * lit, 0, 255)), Math.round(clamp(228 + 27 * lit, 0, 255)), 255];
+  };
+  b.addEllipsoid({ x: 0, y: 0.0, z: 0 }, 0.31, 0.28, 0.3, 620, smOrigin, 1, smSnowCol, 0.96, 0.98, 0.42, 7);
+  b.addEllipsoid({ x: 0, y: 0.42, z: 0 }, 0.23, 0.21, 0.22, 460, smOrigin, 1, smSnowCol, 0.96, 0.98, 0.45, 7);
+  b.addEllipsoid({ x: 0, y: 0.74, z: 0 }, 0.165, 0.16, 0.165, 340, smOrigin, 1, smSnowCol, 0.96, 0.98, 0.5, 7);
+  // Orange carrot nose pointing forward (+X)
+  b.addCapsule({ x: 0.15, y: 0.75, z: 0 }, { x: 0.34, y: 0.74, z: 0 }, 0.032, 0.008, 120, smOrigin, 1, () => [255, 118, 28], 1.02, 1.0, 0.45, 7);
+  // Red knitted scarf around neck + fluttering tail streaming backward (-X)
+  for (let i = 0; i < 240; i++) {
+    const a = rng() * TAU;
+    const m = rng() * TAU;
+    const gold = i % 5 === 0;
+    b.add(
+      (0.175 + 0.048 * Math.cos(m)) * Math.cos(a),
+      0.6 + 0.048 * Math.sin(m),
+      (0.175 + 0.048 * Math.cos(m)) * Math.sin(a),
+      gold ? 255 : 242,
+      gold ? 220 : 42,
+      gold ? 114 : 64,
+      1.0,
+      0.99,
+      0.65,
+      7
+    );
+  }
+  b.addCapsule({ x: -0.15, y: 0.58, z: 0.04 }, { x: -0.44, y: 0.54, z: 0.08 }, 0.055, 0.036, 120, smOrigin, 1, () => [242, 46, 68], 0.98, 0.99, 0.45, 7);
+  // Top hat with crimson band
+  for (let i = 0; i < 240; i++) {
+    const u = rng();
+    const a = rng() * TAU;
+    const isBrim = i < 90;
+    const r = isBrim ? 0.12 + rng() * 0.13 : 0.13 + u * 0.015;
+    const ly = isBrim ? 0.88 : 0.89 + u * 0.24;
+    const isBand = !isBrim && u < 0.28;
+    b.add(Math.cos(a) * r, ly, Math.sin(a) * r, isBand ? 242 : 52, isBand ? 46 : 64, isBand ? 68 : 92, 0.98, 0.99, 0.45, 7);
+  }
 
   b.fillHidden();
   return b.build();

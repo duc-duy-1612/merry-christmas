@@ -13,8 +13,8 @@ interface SecretFinaleModalProps {
 const CELEBRATION_SPARKS = [
   { id: 0, dx: '-120px', dy: '-96px', glyph: '✦', delay: '0s' },
   { id: 1, dx: '126px', dy: '-92px', glyph: '✦', delay: '0.05s' },
-  { id: 2, dx: '-82px', dy: '-128px', glyph: '♥', delay: '0.08s' },
-  { id: 3, dx: '86px', dy: '-124px', glyph: '♥', delay: '0.12s' },
+  { id: 2, dx: '-82px', dy: '-128px', glyph: '★', delay: '0.08s' },
+  { id: 3, dx: '86px', dy: '-124px', glyph: '★', delay: '0.12s' },
   { id: 4, dx: '0px', dy: '-142px', glyph: '✦', delay: '0.04s' },
   { id: 5, dx: '-148px', dy: '-38px', glyph: '✧', delay: '0.14s' },
   { id: 6, dx: '150px', dy: '-42px', glyph: '✧', delay: '0.1s' },
@@ -75,7 +75,7 @@ export function SecretFinaleModal({
           {formatLetterText(secretFinale.title, recipient)}
         </h2>
 
-        <p className="letter-salutation">Gửi {recipient} thương mến,</p>
+        <p className="letter-salutation">Gửi {recipient},</p>
 
         <div className="letter-body">
           {secretFinale.paragraphs.map((p, idx) => (
@@ -113,11 +113,11 @@ export function SecretFinaleModal({
                 </span>
               ))}
             </div>
-            <span>Giáng sinh thật an lành và ngập tràn bình yên nhé, {recipient} ✦</span>
+            <span>Chúc {recipient} một Giáng sinh thật an lành và thật nhiều niềm vui ✦</span>
           </div>
         )}
 
-        <p className="letter-footer-greeting">MERRY CHRISTMAS 2026 · ONLY FOR YOU</p>
+        <p className="letter-footer-greeting">MERRY CHRISTMAS 2026 · PEACE &amp; JOY</p>
 
         <div className="letter-actions">
           {!accepted && (

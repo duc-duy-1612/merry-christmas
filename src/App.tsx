@@ -233,10 +233,10 @@ export function App() {
 
       {!introOpen && scene === 'sky' && (
         <div className="sky-caption">
-          <p className="sky-caption__eyebrow">ONLY FOR YOU · 2026</p>
+          <p className="sky-caption__eyebrow">MERRY CHRISTMAS · 2026</p>
           <p className="sky-caption__script">Merry Christmas</p>
           <p className="sky-caption__line">
-            Giữa đêm trăng sao, có một món quà nhỏ đang bay về phía {personalization.recipient}…
+            Giữa đêm trăng sao, ông già Noel đang mang theo 4 món quà nhỏ gửi đến {personalization.recipient}…
           </p>
         </div>
       )}

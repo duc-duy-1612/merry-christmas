@@ -886,3 +886,106 @@ export function createSolidGiftBoxes(): SolidGiftsHandle {
     dispose: () => disposeObjectTree(root),
   };
 }
+
+/**
+ * SOLID 3D ORBITING SNOWMAN (Act 2):
+ * Runs cheerfully 180° opposite the holographic Reindeer around the Christmas Tree!
+ * Faces +X in local coordinates to match `roleId = 7.0` tangent orbit rotation.
+ */
+export function createSolidOrbitSnowman(): SolidSantaHandle {
+  const root = new THREE.Group();
+
+  const snowMat = new THREE.MeshPhysicalMaterial({
+    color: 0xeef7ff,
+    emissive: 0x3b5882,
+    emissiveIntensity: 0.4,
+    roughness: 0.44,
+    clearcoat: 0.28,
+  });
+  const coalMat = new THREE.MeshStandardMaterial({ color: 0x1d2232, roughness: 0.35 });
+  const carrotMat = new THREE.MeshStandardMaterial({
+    color: 0xff6e1a,
+    emissive: 0x5c2004,
+    emissiveIntensity: 0.5,
+    roughness: 0.38,
+  });
+  const scarfMat = new THREE.MeshPhysicalMaterial({
+    color: 0xe6243e,
+    emissive: 0x4a0612,
+    emissiveIntensity: 0.52,
+    roughness: 0.36,
+    clearcoat: 0.35,
+  });
+  const hatMat = new THREE.MeshStandardMaterial({ color: 0x283248, roughness: 0.48, metalness: 0.15 });
+  const twigMat = new THREE.MeshStandardMaterial({ color: 0x82522d, roughness: 0.85 });
+
+  // 3 plump snowballs
+  const s1 = new THREE.Mesh(new THREE.SphereGeometry(0.295, 18, 16), snowMat);
+  s1.scale.set(1, 0.92, 0.98);
+  root.add(s1);
+
+  const s2 = new THREE.Mesh(new THREE.SphereGeometry(0.22, 16, 14), snowMat);
+  s2.position.y = 0.42;
+  root.add(s2);
+
+  const s3 = new THREE.Mesh(new THREE.SphereGeometry(0.158, 16, 14), snowMat);
+  s3.position.y = 0.74;
+  root.add(s3);
+
+  // Face pointing +X (coal eyes, carrot nose, chest buttons)
+  for (const side of [-1, 1]) {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 8), coalMat);
+    eye.position.set(0.14, 0.78, side * 0.058);
+    root.add(eye);
+  }
+  root.add(createLimbMesh({ x: 0.145, y: 0.74, z: 0 }, { x: 0.33, y: 0.73, z: 0 }, 0.028, 0.007, carrotMat, 8));
+  for (const by of [0.49, 0.38, 0.27]) {
+    const btn = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 8), coalMat);
+    btn.position.set(0.21, by, 0);
+    root.add(btn);
+  }
+
+  // Red scarf + trailing scarf tail blowing backward (-X)
+  const scarf = new THREE.Mesh(new THREE.TorusGeometry(0.165, 0.044, 10, 20), scarfMat);
+  scarf.position.y = 0.6;
+  scarf.rotation.x = Math.PI * 0.5;
+  root.add(scarf);
+  const scarfTail = createLimbMesh({ x: -0.14, y: 0.58, z: 0.04 }, { x: -0.42, y: 0.54, z: 0.08 }, 0.048, 0.03, scarfMat, 8);
+  root.add(scarfTail);
+
+  // Classic Top Hat with red ribbon
+  const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.23, 0.23, 0.026, 18), hatMat);
+  brim.position.y = 0.88;
+  root.add(brim);
+  const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.125, 0.24, 16), hatMat);
+  crown.position.y = 1.01;
+  root.add(crown);
+  const band = new THREE.Mesh(new THREE.CylinderGeometry(0.132, 0.13, 0.055, 16), scarfMat);
+  band.position.y = 0.92;
+  root.add(band);
+
+  // Two swinging twig arms (left & right in ±Z since snowman runs toward +X!)
+  const leftArm = new THREE.Group();
+  leftArm.position.set(0, 0.48, -0.2);
+  leftArm.add(createLimbMesh({ x: 0, y: 0, z: 0 }, { x: 0.14, y: 0.12, z: -0.22 }, 0.02, 0.014, twigMat, 6));
+  root.add(leftArm);
+
+  const rightArm = new THREE.Group();
+  rightArm.position.set(0, 0.48, 0.2);
+  rightArm.add(createLimbMesh({ x: 0, y: 0, z: 0 }, { x: 0.14, y: 0.12, z: 0.22 }, 0.02, 0.014, twigMat, 6));
+  root.add(rightArm);
+
+  const materials = collectMaterials(root);
+  return {
+    group: root,
+    materials,
+    setOpacity: makeOpacityController(materials),
+    updateMotion: (time: number, reducedMotion: boolean) => {
+      const amp = reducedMotion ? 0.1 : 1.0;
+      leftArm.rotation.z = Math.sin(time * 5.4) * 0.35 * amp;
+      rightArm.rotation.z = -Math.sin(time * 5.4) * 0.35 * amp;
+      scarfTail.rotation.y = Math.sin(time * 7.0) * 0.16 * amp;
+    },
+    dispose: () => disposeObjectTree(root),
+  };
+}
